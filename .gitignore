@@ -42,9 +42,6 @@ ssl/
 /*.png
 /*.jpg
 
-# Test scripts
-test-api.js
-
 # Playwright cache & artifacts
 .playwright/
 test-results/

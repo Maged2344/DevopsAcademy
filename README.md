@@ -183,9 +183,13 @@ DevopsAcademy/
 │   └── README.md               # Ansible documentation
 │
 ├── tests/                      # E2E test suite (Playwright)
-│   └── e2e/                    # 86 tests across 6 spec files
+│   ├── playwright.config.ts    # Config: 3 browsers, retries on CI, traces
+│   ├── package.json            # Test deps + scripts (test:smoke, report…)
+│   ├── api-smoke.js            # Plain Node smoke test for /api/enroll
+│   ├── e2e/                    # 86 tests across 6 spec files
+│   └── README.md               # Tests documentation
 │
-├── docker-compose.yml          # Multi-service orchestration (8 services)
+├── docker-compose.yml          # Multi-service orchestration (10 services)
 ├── Jenkinsfile                 # CI/CD pipeline definition
 ├── .github/
 │   └── workflows/
