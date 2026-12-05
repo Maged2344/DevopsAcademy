@@ -270,7 +270,7 @@ The `jenkins.yml` playbook does everything the setup wizard would ask for, via
 2. Plugins (Pipeline, git, credentials-binding) are installed by the role via the official plugin-manager jar
 3. The `dockerhub-credentials` credential is created/updated from `jenkins_dockerhub_user` / `jenkins_dockerhub_token`
 4. The pipeline job is created from the repo's [`Jenkinsfile`](Jenkinsfile) — every push to `main` auto-deploys (pollSCM every minute)
-5. CI verified end-to-end (Dec 2026): push → build → Docker Hub push → auto-deploy
+5. CI verified end-to-end (Dec 2026): push → build → Docker Hub push → auto-deploy — pipeline test #2
 
 ---
 
