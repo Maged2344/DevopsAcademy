@@ -4,9 +4,16 @@
 # WHAT IT DOES:
 #   Deploys only the application, assuming the server is already prepared:
 #     1. git pull the latest code from GitHub (main) into the app directory
+#     1b. TLS bootstrap: temporary self-signed cert (fresh servers only)
+#     1c. Render .env from roles/app/templates/env.j2 (secrets from group_vars)
 #     2. docker compose build + up (recreates ALL containers with new images)
 #     3. Waits until the app answers HTTP on port 80 (up to 10 retries × 5s)
 #     4. Prints the running container table
+#
+# NOTE: .env is REQUIRED before compose up — docker-compose.yml fails fast
+# without JWT_SECRET / GRAFANA_PASS ("required variable ... missing").
+# Rendering it here makes deploy.yml work on a fresh server too, where the
+# app role (site.yml) — which also creates .env — has never run.
 #
 # WHEN TO USE:
 #   Every time you push new code and want to deploy it (the same job the
@@ -40,6 +47,20 @@
     # the real Let's Encrypt certificate.
     - name: Bootstrap self-signed certificate if none exists
       include_tasks: "{{ playbook_dir }}/../roles/app/tasks/bootstrap-cert.yml"
+
+    # ---------- 1c. SECRETS — .env ----------
+    # docker-compose.yml fails fast without JWT_SECRET / GRAFANA_PASS, and
+    # this playbook can run on a fresh server where the app role (site.yml)
+    # has never created .env — render it here, exactly like the app role:
+    # same template, secrets from group_vars, 0600, owned by the app user.
+    - name: Create .env file
+      template:
+        src: "{{ playbook_dir }}/../roles/app/templates/env.j2"
+        dest: "{{ app_dir }}/.env"
+        owner: "{{ app_user }}"
+        group: "{{ app_user }}"
+        mode: '0600'
+      become_user: "{{ app_user }}"
 
     # ---------- 2. REBUILD AND RESTART THE STACK ----------
     # build: always      → rebuild images from the new code
