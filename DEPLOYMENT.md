@@ -159,7 +159,11 @@ ansible-playbook playbooks/site.yml -e "ai_endpoint=https://api.openai.com/v1 ai
 ### Selective runs / day-2 operations
 
 ```bash
+ansible-playbook playbooks/setup.yml                     # server prep only (packages + Docker)
 ansible-playbook playbooks/deploy.yml                    # app update only (git pull + rebuild)
+ansible-playbook playbooks/ssl.yml                       # certificates only (e.g. after DNS update)
+ansible-playbook playbooks/monitoring.yml                # monitoring config only
+ansible-playbook playbooks/jenkins.yml                   # Jenkins only
 ansible-playbook playbooks/rollback.yml -e "commit=abc"  # revert to a commit
 ansible-playbook playbooks/site.yml --tags "docker,app"  # subset of roles
 ```

@@ -1,0 +1,44 @@
+# ============================================================================
+# Monitoring Playbook — PROMETHEUS + GRAFANA CONFIG ONLY
+#
+# WHAT IT DOES:
+#   Runs the monitoring role, which deploys all monitoring CONFIGURATION:
+#     1. Creates the monitoring directory tree (prometheus/, grafana/,
+#        provisioning subdirs, dashboards/)
+#     2. Renders prometheus.yml (scrape targets) + alerts.yml (alert rules)
+#     3. Writes Grafana's automatic datasource + dashboard provisioning
+#     4. Verifies the monitoring containers are running
+#
+# NOTE: this playbook only deploys CONFIG — the monitoring containers
+# themselves are defined in docker-compose.yml and started by the compose
+# stack (deploy.yml / site.yml). On a fresh server run deploy.yml first.
+#
+# WHEN TO USE:
+#   Changing scrape targets/alert rules (edit roles/monitoring/templates/),
+#   or re-aligning monitoring config on a drifted server.
+#
+# USAGE:
+#   ansible-playbook playbooks/monitoring.yml
+# ============================================================================
+
+---
+- name: Deploy Monitoring Configuration
+  hosts: webservers
+  become: yes
+
+  roles:
+    - role: monitoring
+      tags: [monitoring]
+
+  # ---------- POST-TASKS: friendly summary ----------
+  post_tasks:
+    - name: Monitoring summary
+      debug:
+        msg: |
+          ============================================
+          Monitoring configuration deployed!
+          ============================================
+          Grafana:     https://{{ domain_name }}/grafana/
+                       (login: {{ grafana_admin_user }} / vault-managed password)
+          Prometheus:  http://{{ ansible_host }}:9090  (internal — AWS SG blocks it)
+          ============================================

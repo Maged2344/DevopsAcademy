@@ -1,0 +1,47 @@
+# ============================================================================
+# Jenkins Playbook — CI/CD SERVER ON THE SAME VM (native apt install)
+#
+# WHAT IT DOES:
+#   Runs the jenkins role, which installs and configures Jenkins:
+#     1. Java 21 + the official Jenkins apt repository
+#     2. Jenkins LTS (native apt package, NOT a container)
+#     3. systemd drop-in → runs as {{ app_user }} (ubuntu) with the
+#        /jenkins prefix, so the repo's Jenkinsfile works as-is
+#     4. Waits for the UI and prints where to log in
+#
+# NOTE: the nginx /jenkins/ reverse-proxy block is BAKED into the web image
+# (nginx/nginx.conf) — if nginx.conf changed, rebuild with deploy.yml or:
+#   docker compose up -d --build web
+#
+# WHEN TO USE:
+#   First Jenkins install on a prepared server, or re-aligning a drifted
+#   Jenkins (idempotent — safe to re-run).
+#
+# USAGE:
+#   ansible-playbook playbooks/jenkins.yml
+# ============================================================================
+
+---
+- name: Deploy Jenkins CI/CD Server
+  hosts: webservers
+  become: yes
+
+  roles:
+    - role: jenkins
+      tags: [jenkins]
+
+  # ---------- POST-TASKS: friendly summary ----------
+  post_tasks:
+    - name: Jenkins summary
+      debug:
+        msg: |
+          ============================================
+          Jenkins deployed!
+          ============================================
+          UI:     https://{{ domain_name }}/jenkins/
+          First-login password (on the server):
+            cat /var/lib/jenkins/secrets/initialAdminPassword
+          Then: install suggested plugins → create your admin user →
+                add credential 'dockerhub-credentials' → Pipeline job
+                from SCM (the repo's Jenkinsfile runs as-is)
+          ============================================

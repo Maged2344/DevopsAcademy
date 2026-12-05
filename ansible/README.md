@@ -130,6 +130,9 @@ ansible-playbook playbooks/rollback.yml -e "commit=abc1234"
 | `site.yml` | Runs **all 6 roles**: common → docker → app → ssl → monitoring → jenkins. Prints target info before and a deployment summary after. | First-time server provisioning |
 | `setup.yml` | Runs **common + docker only**, then verifies Docker/Compose/UFW. | Prepare a fresh server without deploying the app |
 | `deploy.yml` | App only: `git pull` the latest `main`, `docker compose build + up` (recreate all), waits for HTTP health on port 80, shows container status. | Regular code deployments |
+| `ssl.yml` | SSL only: issues/renews the Let's Encrypt cert (marker-aware bootstrap replacement), installs renewal hooks. Shows the certificate details after. | After DNS points at the server, or to re-issue certs |
+| `monitoring.yml` | Monitoring config only: renders prometheus.yml + alerts, Grafana datasource/dashboard provisioning, verifies containers. | Changing scrape targets/alert rules; containers themselves come from the compose stack |
+| `jenkins.yml` | Jenkins only: Java + apt repo + Jenkins (native, runs as `ubuntu` with `/jenkins` prefix), waits for the UI. | First Jenkins install or re-aligning a drifted one |
 | `rollback.yml` | Stops containers, checks out a specific commit (prompted or `-e "commit=..."`), rebuilds, verifies health. | Bad release — revert fast |
 
 Tags available per role: `common`, `docker`, `app`, `ssl`, `monitoring`, `jenkins` — e.g.:
