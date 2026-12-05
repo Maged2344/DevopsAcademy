@@ -89,8 +89,8 @@ services:
       - ./monitoring/prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro           # when to raise an alert (read-only)
       - prometheus_data:/prometheus                                                # collected data — kept for 30 days
     command:
-      - '--config.file=/etc/prometheus/prometheus.yml'
-      - '--storage.tsdb.path=/prometheus'
+      - '--config.file=/etc/prometheus/prometheus.yml'                      # use the config file we mounted above
+      - '--storage.tsdb.path=/prometheus'                                   # write collected data to the named volume
       - '--storage.tsdb.retention.time=30d'                                 # keep one month of history
       - '--web.enable-lifecycle'                                            # lets us reload the config without restarting
     ports:
