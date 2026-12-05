@@ -1,0 +1,159 @@
+---
+# ============================================================================
+# SSL ROLE — Let's Encrypt certificate management
+#
+# WHAT IT DOES (in order):
+#   1. Installs certbot (+ nginx plugin)
+#   2. Checks whether a REAL certbot cert exists (a temporary self-signed
+#      bootstrap cert left by the app role — marker file — doesn't count)
+#   3. If needed: removes the bootstrap cert, stops the web container (frees
+#      port 80), issues the real cert in standalone mode, restarts nginx.
+#      If certbot fails (most common cause: DNS not pointing here yet), the
+#      rescue regenerates the bootstrap so the stack keeps serving, and the
+#      reason is reported — a re-run after fixing DNS gets the real cert.
+#   4. Copies fullchain.pem + privkey.pem into {{ ssl_dir }} (app dir)
+#   5. Creates a renewal post-hook that re-copies certs + restarts nginx
+#   6. Sets a renewal cron (1st & 15th of each month, 04:00)
+#
+# ⚠️ NOTES FOR THE LIVE AWS SERVER (already configured manually — DEPLOYMENT.md):
+#   - The live server already has certbot with renewal pre/post hooks in the
+#     renewal conf. Running this role would add a SECOND renewal cron + hook.
+#     If adopting Ansible fully, remove one of the two.
+#   - This role copies certs to {{ ssl_dir }} but the live docker-compose
+#     mounts /etc/letsencrypt directly. Align one or the other.
+# ============================================================================
+
+# 1. CERTBOT — the ACME client that obtains/renews Let's Encrypt certificates
+- name: Install certbot
+  apt:
+    name:
+      - certbot
+      - python3-certbot-nginx
+    state: present
+
+# 2. CHECK — does a REAL (certbot-issued) certificate exist? A file alone is
+#    not enough: on a fresh server the app role leaves a temporary SELF-SIGNED
+#    bootstrap cert (marked by /etc/letsencrypt/.bootstrap-selfsigned) so that
+#    nginx could start. The marker means the cert must be replaced.
+- name: Check if certificate exists
+  stat:
+    path: "/etc/letsencrypt/live/{{ domain_name }}/fullchain.pem"
+  register: cert_file
+
+- name: Check for the self-signed bootstrap marker
+  stat:
+    path: /etc/letsencrypt/.bootstrap-selfsigned
+  register: bootstrap_marker
+
+- name: Determine whether a certificate still needs to be issued
+  set_fact:
+    need_cert: "{{ (not cert_file.stat.exists) or bootstrap_marker.stat.exists }}"
+
+# 3. ISSUE — remove the bootstrap placeholder, stop nginx (standalone mode
+#    binds port 80 itself), obtain the real cert. If certbot fails, the
+#    rescue regenerates the bootstrap so the site keeps serving, and `always`
+#    restarts nginx either way — the deploy never leaves the site down.
+- name: Issue the real certificate
+  when: need_cert | bool
+  block:
+    - name: Remove the self-signed bootstrap certificate
+      file:
+        path: "/etc/letsencrypt/live/{{ domain_name }}"
+        state: absent
+
+    - name: Stop nginx for standalone cert generation
+      command: docker stop devopsacademy-web
+      ignore_errors: yes
+
+    - name: Obtain SSL certificate
+      command: >
+        certbot certonly --standalone
+        --non-interactive --agree-tos
+        --email {{ ssl_email }}
+        -d {{ domain_name }}
+
+    - name: Clear the bootstrap marker
+      file:
+        path: /etc/letsencrypt/.bootstrap-selfsigned
+        state: absent
+
+  rescue:
+    - name: Regenerate the self-signed bootstrap certificate
+      command: >
+        openssl req -x509 -newkey rsa:2048 -sha256 -nodes -days 30
+        -keyout "/etc/letsencrypt/live/{{ domain_name }}/privkey.pem"
+        -out "/etc/letsencrypt/live/{{ domain_name }}/fullchain.pem"
+        -subj "/CN={{ domain_name }}"
+        -addext "subjectAltName=DNS:{{ domain_name }}"
+
+    - name: Explain why the real certificate could not be issued
+      debug:
+        msg: >-
+          certbot could not issue the real certificate — the most common cause
+          is DNS for {{ domain_name }} not pointing at this server yet. The
+          stack is running with a temporary self-signed certificate. Update
+          the DNS A record, then re-run the playbook to get the real one.
+
+  always:
+    - name: Start nginx after certificate handling
+      command: docker start devopsacademy-web
+      ignore_errors: yes
+
+# 4a. SSL DIR — private directory for the copied certs (app-user owned)
+- name: Create SSL directory
+  file:
+    path: "{{ ssl_dir }}"
+    state: directory
+    owner: "{{ app_user }}"
+    group: "{{ app_user }}"
+    mode: '0700'
+
+# 4b. COPY CERTS — public cert (0644) and private key (0600) into the app dir
+- name: Copy certificate to app directory
+  copy:
+    src: "/etc/letsencrypt/live/{{ domain_name }}/fullchain.pem"
+    dest: "{{ ssl_dir }}/fullchain.pem"
+    remote_src: yes
+    owner: "{{ app_user }}"
+    mode: '0644'
+
+- name: Copy private key to app directory
+  copy:
+    src: "/etc/letsencrypt/live/{{ domain_name }}/privkey.pem"
+    dest: "{{ ssl_dir }}/privkey.pem"
+    remote_src: yes
+    owner: "{{ app_user }}"
+    mode: '0600'
+
+# 5. RENEWAL HOOK — certbot runs every script in renewal-hooks/post/ after a
+#    successful renewal: re-copy the fresh certs and bounce nginx so it
+#    loads them (same mechanism as the live server).
+- name: Create certificate renewal hook
+  copy:
+    dest: /etc/letsencrypt/renewal-hooks/post/restart-nginx.sh
+    mode: '0755'
+    content: |
+      #!/bin/bash
+      # Copy renewed certificates and restart nginx
+      cp /etc/letsencrypt/live/{{ domain_name }}/fullchain.pem {{ ssl_dir }}/fullchain.pem
+      cp /etc/letsencrypt/live/{{ domain_name }}/privkey.pem {{ ssl_dir }}/privkey.pem
+      chown {{ app_user }}:{{ app_user }} {{ ssl_dir }}/*.pem
+      docker restart devopsacademy-web
+
+# 6. RENEWAL CRON — twice a month (1st & 15th, 04:00). certbot renew is a
+#    no-op unless the cert is within 30 days of expiry.
+- name: Setup auto-renewal cron
+  cron:
+    name: "Certbot auto-renewal"
+    minute: "0"
+    hour: "4"
+    day: "1,15"
+    job: "certbot renew --quiet --post-hook '/etc/letsencrypt/renewal-hooks/post/restart-nginx.sh'"
+    user: root
+
+# FINALLY — if the cert already existed when the role started, restart nginx
+# once so it picks up any changed files (no-op on a healthy server).
+- name: Restart web container to pick up certs
+  command: docker restart devopsacademy-web
+  ignore_errors: yes
+  when: cert_file.stat.exists

@@ -31,8 +31,9 @@ Thumbs.db
 *.pem
 *.key
 
-# SSL certs (generated on server)
-ssl/
+# SSL certs (generated on server — anchor to repo root so the ansible
+# roles/ssl/ directory stays tracked)
+/ssl/
 
 # PDF docs
 *.pdf
