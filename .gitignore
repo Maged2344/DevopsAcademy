@@ -30,3 +30,12 @@ test-api.js
 .playwright/
 test-results/
 playwright-report/
+
+# Terraform
+.terraform/
+.terraform.lock.hcl
+*.tfstate
+*.tfstate.*
+tfplan
+crash.log
+crash.*.log

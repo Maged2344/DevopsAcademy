@@ -12,8 +12,8 @@ Technical architecture and system design of DevOps Academy platform.
 └────────────────────────┬────────────────────────────────────────┘
                          │
             ┌────────────▼────────────┐
-            │   Azure Public IP       │
-            │   public-ip:443      │
+            │  AWS EC2 Elastic IP     │
+            │   3.140.157.247:443     │
             │   (SSL/TLS Termination) │
             └────────────┬────────────┘
                          │
@@ -108,7 +108,7 @@ nodemailer      - Email sending
 | Containerization | Docker | Application isolation |
 | Web Server | Nginx | Reverse proxy & SSL |
 | DNS | Cloudflare | Domain management |
-| Cloud | Microsoft Azure | VM hosting |
+| Cloud | AWS (EC2, us-east-2) | VM hosting |
 | CI/CD | Jenkins | Automated testing & deployment |
 
 ### Monitoring Stack

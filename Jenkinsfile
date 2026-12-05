@@ -38,7 +38,7 @@ pipeline {
         stage('Deploy') {
             steps {
                 sh '''
-                    DEPLOY_DIR=/home/maged/devopsacademy
+                    DEPLOY_DIR=/home/ubuntu/devopsacademy
 
                     cd $DEPLOY_DIR
 

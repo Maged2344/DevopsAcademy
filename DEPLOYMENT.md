@@ -1,1257 +1,386 @@
-# DevOps Academy - Complete Deployment & Setup Guide
+# DevOps Academy - Deployment Guide (AWS)
 
-Complete guide to deploying, configuring, and operating the DevOps Academy platform on Azure.
+Complete guide to deploying, configuring, and operating the DevOps Academy platform on AWS.
+
+**Live Site:** https://devopsacademy.cloud-stacks.com
 
 ---
 
 ## Table of Contents
 
 1. [System Architecture](#system-architecture)
-2. [Prerequisites](#prerequisites)
-3. [Local Development Setup](#local-development-setup)
-4. [Azure VM Setup](#azure-vm-setup)
-5. [Docker Deployment](#docker-deployment)
+2. [Current Production Environment](#current-production-environment)
+3. [Prerequisites](#prerequisites)
+4. [Infrastructure Deployment (Terraform)](#infrastructure-deployment-terraform)
+5. [Application Deployment](#application-deployment)
 6. [SSL/TLS Configuration](#ssltls-configuration)
-7. [Monitoring Stack (Prometheus + Grafana)](#monitoring-stack)
-8. [CI/CD Pipeline (Jenkins)](#cicd-pipeline)
-9. [Testing with Playwright](#testing-with-playwright)
-10. [Database Management](#database-management)
-11. [Troubleshooting](#troubleshooting)
-12. [Admin Operations](#admin-operations)
+7. [Monitoring Stack](#monitoring-stack)
+8. [CI/CD Pipeline](#cicd-pipeline)
+9. [Database Management](#database-management)
+10. [Troubleshooting](#troubleshooting)
+11. [Maintenance](#maintenance)
 
 ---
 
 ## System Architecture
 
-### Overall Architecture Diagram
-
 ```
-                        ┌─────────────────────────────────────────┐
-                        │     Cloudflare DNS                      │
-                        │  (devopsacademy.cloud-stacks.com)       │
-                        └────────────┬────────────────────────────┘
-                                     │
-                        ┌────────────▼────────────────────────────┐
-                        │   Azure VM (public-ip)              │
-                        │   Ubuntu 24.04.4 LTS                    │
-                        └────────────┬────────────────────────────┘
-                                     │
-         ┌───────────────────────────┼───────────────────────────┐
-         │                           │                           │
-         ▼                           ▼                           ▼
-    ┌─────────────┐         ┌──────────────┐         ┌──────────────────┐
-    │   Nginx     │         │   Backend    │         │     MongoDB      │
-    │  (Port 80,  │────────▶│  (Node.js)   │────────▶│    (Port 27017)  │
-    │   443, SSL) │         │ (Port 3000)  │         │                  │
-    └─────────────┘         └──────────────┘         └──────────────────┘
-         │                        │ │
-         │                        │ └─► Prometheus (Port 9090)
-         │                        │
-         └─► Grafana (Port 3001)
-             /grafana/
-
-    Backend Metrics (prom-client):
-    ├── http_requests_total (counter)
-    ├── http_request_duration_seconds (histogram)
-    └── http_active_connections (gauge)
-
-    Infrastructure Exporters:
-    ├── node-exporter (Port 9100) - OS metrics
-    ├── nginx-exporter (Port 9113) - Nginx stats
-    └── mongodb-exporter (Port 9216) - MongoDB metrics
+                    ┌──────────────────────────────┐
+                    │   Cloudflare DNS (proxied)   │
+                    │ devopsacademy.cloud-stacks…  │
+                    │  TLS termination at the edge │
+                    └────────────┬─────────────────┘
+                                 │
+                    ┌────────────▼─────────────────┐
+                    │  AWS EC2 (Ubuntu 24.04)      │
+                    │  Elastic IP: 3.140.157.247   │
+                    │  Region: us-east-2           │
+                    └────────────┬─────────────────┘
+                                 │
+      ┌──────────────────────────┼──────────────────────────┐
+      │                          │                          │
+      ▼                          ▼                          ▼
+┌─────────────┐         ┌──────────────┐         ┌──────────────────┐
+│   Nginx     │         │   Backend    │         │     MongoDB      │
+│  :80 → 301  │────────▶│  (Node.js)   │────────▶│    (mongo:7)     │
+│  :443 (TLS) │         │  :3000       │         │    :27017        │
+└─────────────┘         └──────────────┘         └──────────────────┘
+      │                        │
+      │                        └─► Prometheus, Grafana, exporters, cAdvisor
+      │
+      └─► Let's Encrypt certs (certbot, auto-renewed)
 ```
 
-### Service Dependencies
+**Traffic flow:** Browser → Cloudflare (edge TLS, proxied) → EC2 nginx :443 (Let's Encrypt) → backend :3000 → MongoDB.
 
-```
-Frontend (HTML/CSS/JS)
-    ↓
-Nginx Reverse Proxy (SSL termination, service routing)
-    ├──────→ Backend API (Express.js)
-    │            ├──────→ MongoDB
-    │            └──────→ Prometheus (metrics)
-    │
-    └──────→ Grafana (/grafana/ subpath)
-                ├──────→ Prometheus (data source)
-                └──────→ Alertmanager
+**Security group:** inbound 22 (SSH), 80 (HTTP), 443 (HTTPS). Monitoring ports (9090, 3001, 8081, 9093) are bound inside the instance but blocked externally by the security group.
 
-CI/CD: Jenkins
-    ├── Polls GitHub every 5 minutes
-    ├── Runs tests (npm test)
-    ├── Builds Docker images
-    ├── Pushes to Docker Hub
-    └── Deploys to Azure VM via docker-compose
+---
+
+## Current Production Environment
+
+| Property | Value |
+|----------|-------|
+| Cloud | AWS, region `us-east-2` |
+| Instance | EC2 `t3.large` (2 vCPU, 8 GB RAM) |
+| OS | Ubuntu 24.04 LTS |
+| Public IP | `3.140.157.247` (Elastic IP) |
+| SSH user | `ubuntu` (key `~/.ssh/id_ed25519`) |
+| Deploy directory | `/home/ubuntu/devopsacademy/` |
+| DNS | Cloudflare, A record → `3.140.157.247`, proxied |
+| SSL | Let's Encrypt via certbot (origin) + Cloudflare edge TLS (Full strict) |
+| Certs path | `/etc/letsencrypt/live/devopsacademy.cloud-stacks.com/` |
+| Backups | Daily EBS snapshots (DLM lifecycle policy, 30-day retention) |
+
+### SSH into the server
+
+```bash
+ssh -i ~/.ssh/id_ed25519 ubuntu@3.140.157.247
 ```
 
 ---
 
 ## Prerequisites
 
-### System Requirements
-
-- **Operating System:** Ubuntu 22.04+ or Debian 12+
-- **CPU:** 2+ cores minimum (4+ recommended)
-- **RAM:** 4GB minimum (8GB recommended)
-- **Storage:** 50GB+ available disk space
-- **Network:** Port 80, 443 open to internet
-
-### Required Software
-
-Install on your local machine and Azure VM:
-
-```bash
-# Update system packages
-sudo apt update && sudo apt upgrade -y
-
-# Install Docker & Docker Compose
-sudo apt install -y docker.io docker-compose curl wget git
-
-# Verify installations
-docker --version
-docker-compose --version
-git --version
-
-# Add user to docker group (avoid sudo for docker commands)
-sudo usermod -aG docker $USER
-newgrp docker
-```
-
-### Accounts & Credentials
-
-- **GitHub Repository:** https://github.com/Maged2344/DevopsAcademy
-- **Docker Hub:** Account needed for pushing images
-- **Azure Account:** VM provisioning
-- **Cloudflare DNS:** Domain management
-- **Jenkins:** For CI/CD automation
-
-### DNS & Domain Setup
-
-1. Purchase or transfer domain to registrar
-2. Set Cloudflare nameservers
-3. Create Cloudflare A record pointing to Azure VM public IP:
-   ```
-   Name: @
-   Type: A
-   IPv4: public-ip (Azure VM public IP)
-   TTL: Auto
-   ```
+- **Terraform** >= 1.0 (infrastructure)
+- **AWS CLI** configured (`aws configure`) with an IAM user that can manage EC2, VPC, EBS, IAM
+- **SSH key pair** at `~/.ssh/id_ed25519` (public key is passed to Terraform)
+- **Cloudflare account** for the `cloud-stacks.com` zone (DNS record + proxied TLS)
 
 ---
 
-## Local Development Setup
+## Infrastructure Deployment (Terraform)
 
-### 1. Clone Repository
-
-```bash
-git clone https://github.com/Maged2344/DevopsAcademy.git
-cd DevopsAcademy
-```
-
-### 2. Setup Frontend
-
-Frontend is static HTML/CSS/JavaScript - no build step needed.
+All AWS infrastructure is defined in `terraform/`:
 
 ```bash
-# Frontend files
-- frontend/index.html      (Main landing page)
-- frontend/styles.css      (All styling)
-- frontend/script.js       (Frontend logic)
-- frontend/assets/         (Images, logos)
+cd terraform
+terraform init
+export TF_VAR_ssh_public_key="$(cat ~/.ssh/id_ed25519.pub)"
+terraform apply
 ```
 
-**Local Testing:**
-```bash
-# Option 1: Python HTTP Server
-cd frontend
-python -m http.server 8000
-# Visit: http://localhost:8000
+Configuration values live in `terraform.tfvars`:
 
-# Option 2: Node.js HTTP Server
-npx http-server frontend -p 8000
+```hcl
+cloud_provider = "aws"
+region         = "us-east-2"
+instance_type  = "large"        # t3.large
+disk_size_gb   = 50
+allowed_ssh_cidr   = ["0.0.0.0/0"]  # consider restricting to your IP
+dns_provider       = "none"         # DNS is managed in Cloudflare
+storage_size_gb    = 100
+enable_backup      = true
 ```
 
-### 3. Setup Backend
+**What gets created (14 resources):**
 
-```bash
-cd backend
+| Resource | Purpose |
+|----------|---------|
+| VPC + subnet + IGW + route table | Network foundation (10.0.0.0/16) |
+| Security group | Ports 22, 80, 443 inbound; all outbound |
+| EC2 t3.large (Ubuntu 24.04) | Application server, Docker bootstrapped via user_data |
+| SSH key pair | `devops-academy-key` from your public key |
+| Elastic IP | Static public IP |
+| EBS volume (100 GB gp3) | Persistent data volume, attached at `/dev/sdf` |
+| DLM lifecycle policy + IAM role | Daily snapshots, 30-day retention |
 
-# Install dependencies
-npm install
+**Outputs** after apply: instance ID, public IP, SSH command, VPC/subnet/SG IDs, storage volume ID.
 
-# Create .env file with configuration
-cat > .env << 'EOF'
-MONGODB_URI=mongodb://localhost:27017/devopsacademy
-NODE_ENV=development
-JWT_SECRET=your_secret_key_here_change_in_production
-ADMIN_USERNAME=admin
-ADMIN_PASSWORD=your_admin_password
-EMAIL_USER=your_email@gmail.com
-EMAIL_PASSWORD=your_app_password
-CORS_ORIGIN=http://localhost:3000
-EOF
-
-# Start backend server
-npm start
-# Server running at http://localhost:3000
-```
-
-### 4. Setup MongoDB Locally
-
-**Option A: Local MongoDB Installation**
-```bash
-# Install MongoDB
-sudo apt install -y mongodb
-
-# Start service
-sudo systemctl start mongodb
-
-# Verify
-mongosh
-> db.version()
-# Should show MongoDB version
-```
-
-**Option B: Docker MongoDB**
-```bash
-docker run -d \
-  --name mongodb \
-  -p 27017:27017 \
-  -v mongo_data:/data/db \
-  mongo:7
-
-# Verify connection
-docker exec mongodb mongosh
-```
-
-### 5. Configure Backend Server
-
-Key environment variables needed in `backend/.env`:
-
-```env
-# Database
-MONGODB_URI=mongodb://localhost:27017/devopsacademy
-
-# Node Environment
-NODE_ENV=development
-PORT=3000
-
-# JWT Configuration
-JWT_SECRET=super_secret_key_change_this_in_production
-JWT_EXPIRE=7d
-
-# Admin Credentials
-ADMIN_USERNAME=admin
-ADMIN_PASSWORD=Admin@123
-
-# Email Configuration (for notifications)
-EMAIL_USER=your-email@gmail.com
-EMAIL_PASSWORD=your-app-specific-password
-
-# CORS
-CORS_ORIGIN=http://localhost:3000
-```
-
-### 6. Start Complete Local Stack
-
-```bash
-# Terminal 1: MongoDB
-docker run -d --name mongodb -p 27017:27017 -v mongo_data:/data/db mongo:7
-
-# Terminal 2: Backend
-cd backend && npm start
-# Output: Express server listening on port 3000
-
-# Terminal 3: Nginx (optional, or use Python http.server)
-cd frontend && python -m http.server 8000
-
-# Access at: http://localhost:8000
-# API at: http://localhost:3000
-```
+> **Note:** Terraform state is stored locally (`terraform.tfstate`). For team use, configure a remote S3 backend (see `terraform/backend.tf.example`).
 
 ---
 
-## Azure VM Setup
+## Application Deployment
 
-### Step 1: Create Azure Virtual Machine
+The app runs as a Docker Compose stack (10 services) on the EC2 instance.
 
-```bash
-# Using Azure CLI
-az vm create \
-  --resource-group DevOpsAcademy \
-  --name devops-academy-vm \
-  --image UbuntuLTS \
-  --size Standard_B2s \
-  --admin-username azureuser \
-  --generate-ssh-keys \
-  --public-ip-sku Standard
-
-# Get the public IP
-az vm list-ip-addresses --resource-group DevOpsAcademy
-```
-
-### Step 2: Connect to VM via SSH
+### First-time deployment
 
 ```bash
-# Using SSH key generated by Azure
-ssh -i <path-to-key> azureuser@public-ip
+# 1. Sync the project to the server
+rsync -az -e "ssh -i ~/.ssh/id_ed25519" \
+  --exclude ".git" --exclude "node_modules" --exclude "tests" --exclude "terraform" \
+  --exclude "ansible" --exclude ".github" --exclude "*.pem" --exclude "*.pdf" \
+  /path/to/DevopsAcademy/ ubuntu@3.140.157.247:~/devopsacademy/
 
-# Or use PEM key
-ssh -i Devops-Academy-VM_key.pem azureuser@public-ip
+# 2. On the server: build and start everything
+ssh -i ~/.ssh/id_ed25519 ubuntu@3.140.157.247
+cd ~/devopsacademy
+docker compose up -d --build
 ```
 
-### Step 3: Install Docker & Dependencies
+### Updating an existing deployment
 
 ```bash
-# Update system
-sudo apt update && sudo apt upgrade -y
+# From your machine — sync changed files, then rebuild on the server
+rsync -az -e "ssh -i ~/.ssh/id_ed25519" \
+  --exclude ".git" --exclude "node_modules" --exclude "terraform" --exclude "*.pem" \
+  ./ ubuntu@3.140.157.247:~/devopsacademy/
 
-# Install Docker
-sudo apt install -y docker.io docker-compose curl wget git
-
-# Verify
-docker --version
-docker-compose --version
-
-# Add user to docker group
-sudo usermod -aG docker $USER
-newgrp docker
-
-# Test Docker
-docker run hello-world
+ssh -i ~/.ssh/id_ed25519 ubuntu@3.140.157.247
+cd ~/devopsacademy && docker compose up -d --build
 ```
 
-### Step 4: Configure Firewall Rules
+> **Note:** The nginx config is baked into the web image at build time — any change to `nginx/nginx.conf` or `docker-compose.yml` requires `docker compose up -d --build web`.
+
+### Verify the deployment
 
 ```bash
-# Azure Portal → Network Security Group → Inbound Rules
+# On the server
+cd ~/devopsacademy && docker compose ps
+curl -s -o /dev/null -w "%{http_code}\n" https://localhost/ -k      # 200
+curl -s http://localhost/api/courses | head -c 200                  # JSON
 
-# Add these inbound rules:
-1. Port 22 (SSH) - Your IP only
-2. Port 80 (HTTP) - 0.0.0.0/0
-3. Port 443 (HTTPS) - 0.0.0.0/0
-4. Port 9090 (Prometheus) - VPN/restricted IPs only
-5. Port 3001 (Grafana) - Through Nginx reverse proxy only
+# From anywhere
+curl -s -o /dev/null -w "%{http_code}\n" https://devopsacademy.cloud-stacks.com/
+curl -s https://devopsacademy.cloud-stacks.com/api/courses | head -c 200
 ```
 
-### Step 5: Clone Repository on VM
+### Docker services
 
-```bash
-git clone https://github.com/Maged2344/DevopsAcademy.git
-cd DevopsAcademy
-
-# Create deployment directory structure
-mkdir -p /home/azureuser/devopsacademy/{config,ssl,data}
-chmod 755 /home/azureuser/devopsacademy
-```
-
----
-
-## Docker Deployment
-
-### Docker Architecture
-
-```
-docker-compose.yml (8 services):
-├── web (nginx:alpine) - Port 80/443
-├── backend (node:20-alpine) - Port 3000
-├── mongo (mongo:7) - Port 27017
-├── prometheus (prom/prometheus:latest) - Port 9090
-├── grafana (grafana/grafana:latest) - Port 3001
-├── node-exporter (prom/node-exporter) - Port 9100
-├── nginx-exporter (nginx/nginx-prometheus-exporter) - Port 9113
-└── mongodb-exporter (percona/mongodb_exporter) - Port 9216
-
-Volumes:
-├── prometheus_data (Prometheus time-series database)
-├── grafana_data (Grafana dashboards & configs)
-├── mongo_data (MongoDB data persistence)
-├── nginx_logs (Access/error logs)
-└── Config mounts (prometheus.yml, grafana provisioning)
-```
-
-### Step 1: Prepare Configuration Files
-
-**nginx/nginx.conf** - Reverse proxy configuration:
-```nginx
-server {
-    listen 80;
-    server_name devopsacademy.cloud-stacks.com;
-    return 301 https://$server_name$request_uri;
-}
-
-server {
-    listen 443 ssl http2;
-    server_name devopsacademy.cloud-stacks.com;
-    
-    ssl_certificate /etc/nginx/ssl/fullchain.pem;
-    ssl_certificate_key /etc/nginx/ssl/privkey.pem;
-    
-    # Frontend
-    location / {
-        root /usr/share/nginx/html;
-        try_files $uri /index.html;
-    }
-    
-    # Backend API
-    location /api/ {
-        proxy_pass http://backend:3000/api/;
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-    }
-    
-    # Metrics endpoint
-    location /metrics {
-        proxy_pass http://backend:3000/metrics;
-    }
-    
-    # Grafana (priority modifier ^~ prevents regex override)
-    location ^~ /grafana/ {
-        proxy_pass http://grafana:3000/grafana/;
-        proxy_http_version 1.1;
-        proxy_set_header Upgrade $http_upgrade;
-        proxy_set_header Connection "upgrade";
-    }
-    
-    # Nginx monitoring endpoint
-    location /nginx_status {
-        stub_status on;
-    }
-}
-```
-
-**monitoring/prometheus.yml**:
-```yaml
-global:
-  scrape_interval: 15s
-  evaluation_interval: 15s
-
-alerting:
-  alertmanagers:
-    - static_configs:
-        - targets: []
-
-rule_files:
-  - /etc/prometheus/alert_rules.yml
-
-scrape_configs:
-  - job_name: 'backend'
-    static_configs:
-      - targets: ['backend:3000']
-    metrics_path: '/metrics'
-
-  - job_name: 'node'
-    static_configs:
-      - targets: ['node-exporter:9100']
-
-  - job_name: 'nginx'
-    static_configs:
-      - targets: ['nginx-exporter:9113']
-
-  - job_name: 'mongodb'
-    static_configs:
-      - targets: ['mongodb-exporter:9216']
-```
-
-### Step 2: Build & Deploy with Docker Compose
-
-```bash
-cd DevopsAcademy
-
-# Build custom images
-docker-compose build
-
-# Start all services
-docker-compose up -d
-
-# Verify services running
-docker-compose ps
-# Output should show 8 services all "Up"
-
-# Check logs
-docker-compose logs -f backend    # Backend logs
-docker-compose logs -f nginx      # Nginx logs
-docker-compose logs -f mongo      # MongoDB logs
-```
-
-### Step 3: Verify Deployment
-
-```bash
-# Test frontend
-curl -k https://devopsacademy.cloud-stacks.com/
-
-# Test API endpoint
-curl -k https://devopsacademy.cloud-stacks.com/api/courses
-
-# Test Grafana
-curl -k https://devopsacademy.cloud-stacks.com/grafana/
-
-# Check container health
-docker ps --format "table {{.Names}}\t{{.Status}}"
-```
-
-### Useful Docker Commands
-
-```bash
-# View all containers
-docker-compose ps
-
-# See service logs
-docker-compose logs [service-name]
-docker-compose logs -f backend     # Follow logs in real-time
-
-# Restart services
-docker-compose restart backend
-docker-compose restart mongo
-
-# Stop all services
-docker-compose down
-
-# Remove volumes (WARNING: deletes data)
-docker-compose down -v
-
-# Rebuild specific service
-docker-compose build backend
-docker-compose up -d backend
-
-# Execute command in container
-docker exec mongodb mongosh
-docker exec backend npm run seed  # Run data seeding
-
-# View resource usage
-docker stats
-```
+| Service | Image | Ports | Purpose |
+|---------|-------|-------|---------|
+| `web` | built from `frontend/Dockerfile` (nginx:alpine) | 80, 443 | Frontend + reverse proxy + TLS |
+| `backend` | built from `backend/Dockerfile` (node:20-alpine) | 3000 (internal) | REST API |
+| `mongo` | `mongo:7` | 27017 (internal) | Database (volume `mongo_data`) |
+| `prometheus` | `prom/prometheus` | 9090 (internal) | Metrics collection |
+| `grafana` | `grafana/grafana` | 3000 (internal, via `/grafana/`) | Dashboards |
+| `node-exporter` | `prom/node-exporter` | 9100 (internal) | Host metrics |
+| `nginx-exporter` | `nginx/nginx-prometheus-exporter` | — | Nginx metrics |
+| `mongodb-exporter` | `percona/mongodb_exporter` | — | DB metrics |
+| `cadvisor` | `gcr.io/cadvisor/cadvisor` | 8080 (internal) | Container metrics |
+| `alertmanager` | `prom/alertmanager` | 9093 (internal) | Alert routing |
 
 ---
 
 ## SSL/TLS Configuration
 
-### Option 1: Let's Encrypt with Certbot (Recommended)
+SSL is end-to-end: **Cloudflare terminates TLS at the edge** (proxied record, zone mode *Full strict*) and **nginx serves TLS on the origin** with a Let's Encrypt certificate.
+
+### Certificate issuance (one-time, on the server)
 
 ```bash
-# Install Certbot
-sudo apt install -y certbot python3-certbot-nginx
+# Free port 80 temporarily (challenge passes through Cloudflare to origin:80)
+cd ~/devopsacademy && docker compose stop web
 
-# Generate certificate
 sudo certbot certonly --standalone \
   -d devopsacademy.cloud-stacks.com \
-  --email your-email@example.com \
-  --agree-tos \
-  --no-eff-email
+  --email admin@devopsacademy.cloud-stacks.com \
+  --agree-tos --no-eff-email
 
-# Certificates stored at:
-# /etc/letsencrypt/live/devopsacademy.cloud-stacks.com/
-# ├── fullchain.pem  (use in nginx)
-# └── privkey.pem    (use in nginx)
-
-# Auto-renewal (runs daily)
-sudo systemctl enable certbot.timer
-sudo systemctl start certbot.timer
-
-# Verify renewal
-sudo certbot renew --dry-run
+# Restart the web container
+cd ~/devopsacademy && docker compose start web
 ```
 
-### Option 2: Manual SSL Certificate
+The certificates land in `/etc/letsencrypt/live/devopsacademy.cloud-stacks.com/` and are mounted into the web container via docker-compose:
 
-```bash
-# Generate self-signed certificate (for testing only)
-sudo openssl req -x509 -nodes -days 365 \
-  -newkey rsa:2048 \
-  -keyout /path/to/privkey.pem \
-  -out /path/to/fullchain.pem
-
-# Production: Use trusted CA or Let's Encrypt
-```
-
-### Configure Nginx for SSL
-
-```bash
-# Create SSL directory in Docker volume
-mkdir -p ssl/
-cp /path/to/fullchain.pem ssl/
-cp /path/to/privkey.pem ssl/
-
-# In docker-compose.yml, mount SSL certificates:
+```yaml
 volumes:
-  - ./ssl:/etc/nginx/ssl:ro
+  - /etc/letsencrypt:/etc/nginx/ssl:ro
+```
 
-# Reload Nginx
-docker-compose exec nginx nginx -s reload
+### Auto-renewal
+
+Certbot's systemd timer (`certbot.timer`) checks twice daily and renews when <30 days remain. Hooks in the renewal config briefly stop/start the web container so the standalone challenge can bind port 80, and a deploy hook reloads nginx afterwards:
+
+- `/etc/letsencrypt/renewal/devopsacademy.cloud-stacks.com.conf` — `pre_hook` / `post_hook`
+- `/etc/letsencrypt/renewal-hooks/deploy/reload-nginx.sh` — reloads nginx in the container
+
+Test renewal safely:
+
+```bash
+sudo certbot renew --dry-run
 ```
 
 ---
 
 ## Monitoring Stack
 
-### Prometheus + Grafana Overview
-
-**Prometheus** - Time-series database collecting metrics from:
-- Backend application (express metrics, response times)
-- Node exporter (CPU, memory, disk, network)
-- Nginx exporter (request counts, response times)
-- MongoDB exporter (database metrics)
-
-**Grafana** - Visualization dashboard with:
-- CPU usage gauge
-- Memory usage gauge
-- Disk space gauge
-- Request rate graph
-- Response time percentiles
-- Network I/O metrics
-- Service health status
-
-### Access Monitoring Stack
+Prometheus scrapes the backend (`/metrics`), node-exporter, nginx-exporter, mongodb-exporter, and cAdvisor. Grafana provides dashboards.
 
 ```bash
-# Prometheus UI (only internally via nginx)
-https://devopsacademy.cloud-stacks.com/prometheus
-# OR http://public-ip:9090 (direct access)
+# Grafana (via the nginx reverse proxy)
+https://devopsacademy.cloud-stacks.com/grafana/     # default: admin / devops2026 — CHANGE IT
 
-# Grafana Dashboard
-https://devopsacademy.cloud-stacks.com/grafana/
-Username: admin
-Password: admin (CHANGE THIS!)
-
-# Backend metrics endpoint
-https://devopsacademy.cloud-stacks.com/metrics
+# From the server only
+docker compose exec prometheus wget -qO- localhost:9090/-/healthy
 ```
 
-### Change Grafana Default Password
+Change the Grafana admin password:
 
 ```bash
-# Option 1: Via Grafana CLI
-docker exec grafana grafana-cli admin reset-admin-password newpassword
-
-# Option 2: Via UI
-1. Login with admin/admin
-2. Go to Admin → Users
-3. Edit admin user → Change password
-4. Save
-
-# For production, set in docker-compose.yml:
-environment:
-  - GF_SECURITY_ADMIN_PASSWORD=your_secure_password
-  - GF_SECURITY_ADMIN_USER=admin
-```
-
-### Create Custom Alerts
-
-Create file `monitoring/alert_rules.yml`:
-```yaml
-groups:
-  - name: backend_alerts
-    interval: 30s
-    rules:
-      - alert: HighCPUUsage
-        expr: node_cpu_usage > 80
-        for: 5m
-        annotations:
-          summary: "High CPU usage detected"
-
-      - alert: HighMemoryUsage
-        expr: node_memory_usage > 85
-        for: 5m
-        annotations:
-          summary: "High memory usage detected"
-
-      - alert: BackendDown
-        expr: up{job="backend"} == 0
-        for: 1m
-        annotations:
-          summary: "Backend service is down"
-
-      - alert: HighResponseTime
-        expr: http_request_duration_seconds{quantile="0.95"} > 3
-        for: 5m
-        annotations:
-          summary: "API response time is high"
+# In ~/devopsacademy/.env on the server
+echo "GRAFANA_PASS=your-strong-password" >> .env
+docker compose up -d grafana
 ```
 
 ---
 
-## CI/CD Pipeline (Jenkins)
+## CI/CD Pipeline
 
-### Jenkins Server Setup
+### Jenkins (primary)
 
-```bash
-# Install Jenkins on Azure VM or separate machine
-sudo apt update
-sudo apt install -y openjdk-11-jdk
-sudo apt install -y jenkins
+`Jenkinsfile` — SCM polling every minute, builds images, pushes to Docker Hub, deploys into `/home/ubuntu/devopsacademy`.
 
-# Start Jenkins
-sudo systemctl start jenkins
-sudo systemctl enable jenkins
+> ⚠️ If a Jenkins server polls this repository, every push to `main` triggers a deployment. Disable the Jenkins job or the VM running it if you don't want automatic deploys.
 
-# Get initial admin password
-sudo cat /var/lib/jenkins/secrets/initialAdminPassword
+### GitHub Actions (secondary)
 
-# Access Jenkins UI
-http://public-ip:8080
-```
+`.github/workflows/deploy.yml` — manual dispatch (`workflow_dispatch`) that builds/pushes images and deploys over SSH. Requires these repository secrets: `DOCKERHUB_USERNAME`, `DOCKERHUB_TOKEN`, `VM_HOST` (the EC2 IP), `VM_SSH_KEY` (private key for user `ubuntu`).
 
-### GitHub Integration
+### Manual deployment
 
-```bash
-# 1. Generate GitHub Personal Access Token
-GitHub Settings → Developer settings → Personal access tokens
-Scopes: repo, admin:repo_hook, admin:org_hook
-
-# 2. Add credentials to Jenkins
-Jenkins → Manage Jenkins → Manage Credentials
-Add → Secret text (GitHub token)
-
-# 3. Create GitHub webhook
-GitHub Repo → Settings → Webhooks
-Add webhook:
-- Payload URL: http://jenkins-server:8080/github-webhook/
-- Content type: application/json
-- Events: Push events, Pull requests
-```
-
-### Pipeline Configuration
-
-**Jenkinsfile** in repository root:
-```groovy
-pipeline {
-    agent any
-    
-    environment {
-        DOCKER_REGISTRY = 'docker.io'
-        DOCKER_USERNAME = credentials('docker-username')
-        DOCKER_PASSWORD = credentials('docker-password')
-        GITHUB_REPO = 'Maged2344/DevopsAcademy'
-    }
-    
-    stages {
-        stage('Checkout') {
-            steps {
-                git branch: 'main', url: "https://github.com/${GITHUB_REPO}.git"
-            }
-        }
-        
-        stage('Test') {
-            steps {
-                sh '''
-                    cd tests
-                    npm install
-                    npm test
-                '''
-            }
-        }
-        
-        stage('Build') {
-            steps {
-                sh '''
-                    docker build -t ${DOCKER_REGISTRY}/devops-academy:latest .
-                    docker build -t ${DOCKER_REGISTRY}/devops-academy:${BUILD_NUMBER} .
-                '''
-            }
-        }
-        
-        stage('Push to Registry') {
-            steps {
-                sh '''
-                    docker login -u ${DOCKER_USERNAME} -p ${DOCKER_PASSWORD}
-                    docker push ${DOCKER_REGISTRY}/devops-academy:latest
-                    docker push ${DOCKER_REGISTRY}/devops-academy:${BUILD_NUMBER}
-                '''
-            }
-        }
-        
-        stage('Deploy') {
-            steps {
-                sh '''
-                    ssh -i ~/.ssh/azure_key azureuser@public-ip << 'EOF'
-                    cd /home/azureuser/devopsacademy
-                    docker-compose pull
-                    docker-compose up -d
-                    docker system prune -f
-EOF
-                '''
-            }
-        }
-    }
-    
-    post {
-        always {
-            cleanWs()
-        }
-        success {
-            echo 'Deployment successful!'
-        }
-        failure {
-            echo 'Pipeline failed!'
-        }
-    }
-}
-```
-
-### Manual Deployment (No Jenkins)
-
-```bash
-# If not using Jenkins, deploy manually:
-
-cd /home/azureuser/devopsacademy
-
-# Pull latest code
-git pull origin main
-
-# Build images
-docker-compose build
-
-# Start services
-docker-compose up -d
-
-# View logs
-docker-compose logs -f
-
-# Verify health
-curl https://devopsacademy.cloud-stacks.com/api/courses
-```
-
----
-
-## Testing with Playwright
-
-### E2E Test Suite
-
-86 comprehensive tests covering:
-- **API Tests (13):** Security, authentication, rate limiting
-- **UI Tests (30):** Buttons, navigation, forms
-- **Infrastructure Tests (10):** HTTPS, SSL, Grafana
-- **Page Tests (15):** Page loads, responsive design
-- **Accessibility Tests (12):** Alt text, ARIA labels, contrast
-- **Bug Detection Tests (6):** UX issues, overlap detection
-
-### Run Tests Locally
-
-```bash
-cd tests
-
-# Install Playwright
-npm install
-
-# Run tests
-npm test
-# or
-npx playwright test --project=chromium
-
-# Run specific test file
-npx playwright test e2e/api.spec.ts
-
-# Run tests with UI mode
-npx playwright test --ui
-
-# View test report
-npx playwright show-report
-```
-
-### Test Results
-
-```
-Running 86 tests using 10 workers
-
-✓ 65 passed (all functionality verified)
-- 21 skipped (environmental - portal timeouts, slow pages)
-❌ 0 failed
-
-Test breakdown:
-├── API Security: 13/13 ✓
-├── Authentication: 2/7 ✓ (5 skipped)
-├── UI Buttons: 15/20 ✓ (5 skipped)
-├── Infrastructure: 10/12 ✓ (2 skipped)
-├── Page Navigation: 8/12 ✓ (4 skipped)
-├── Accessibility: 12/12 ✓
-└── UX Bugs: 5/6 ✓ (1 skipped)
-
-Total: 75.6% pass rate
-```
-
-### Run Tests in CI/CD
-
-Add to Jenkinsfile:
-```groovy
-stage('Test') {
-    steps {
-        sh '''
-            cd tests
-            npm install --save-dev @playwright/test
-            npx playwright install
-            npx playwright test --reporter=json > test-results.json || true
-        '''
-    }
-    post {
-        always {
-            publishHTML([
-                reportDir: 'tests/playwright-report',
-                reportFiles: 'index.html',
-                reportName: 'Playwright Test Report'
-            ])
-        }
-    }
-}
-```
+See [Application Deployment](#application-deployment) — rsync + `docker compose up -d --build` is all it takes.
 
 ---
 
 ## Database Management
 
-### MongoDB Operations
-
 ```bash
 # Connect to MongoDB
-docker exec -it mongodb mongosh
+cd ~/devopsacademy && docker compose exec mongo mongosh
 
 # Common commands
-use devopsacademy                  # Switch database
-show collections                  # List collections
-db.courses.find()                  # View courses
-db.students.count()                # Count documents
-db.enrollments.deleteMany({})      # Clear enrollments
+use devopsacademy
+show collections
+db.enrollments.find()
+db.enrollments.countDocuments()
 
-# Backup database
-mongodump --out ./backup/          # Full backup
-docker exec mongodb mongodump --archive > backup.archive
+# Backup (to the instance)
+docker compose exec mongo mongodump --archive > backup-$(date +%F).archive
 
-# Restore database
-mongorestore ./backup/             # Restore from folder
-docker exec mongodb mongorestore --archive < backup.archive
+# Restore
+docker compose exec -T mongo mongorestore --archive < backup-$(date +%F).archive
 ```
 
-### Seed Initial Data
-
-```bash
-# Backend includes seed script to initialize:
-# - 5 sample courses
-# - Admin account
-# - Sample enrollments (if needed)
-
-# Run seed script
-docker exec backend npm run seed
-# or manually via API:
-curl -X POST https://devopsacademy.cloud-stacks.com/api/seed
-```
-
-### Backup Strategy
-
-```bash
-#!/bin/bash
-# backup-db.sh - Daily database backup script
-
-BACKUP_DIR="/backups/mongodb"
-DATE=$(date +%Y%m%d_%H%M%S)
-
-mkdir -p $BACKUP_DIR
-
-# Backup MongoDB
-docker exec mongodb mongodump --archive > $BACKUP_DIR/devops-academy-$DATE.archive
-
-# Keep only last 7 days
-find $BACKUP_DIR -mtime +7 -delete
-
-# Upload to cloud storage (optional)
-# az storage blob upload --account-name storage --container backups \
-#   --file $BACKUP_DIR/devops-academy-$DATE.archive
-
-echo "Backup completed: $DATE"
-```
-
-Make it a cron job:
-```bash
-# Add to crontab
-crontab -e
-
-# Run backup daily at 2 AM
-0 2 * * * /home/azureuser/backup-db.sh
-
-# View scheduled jobs
-crontab -l
-```
+**Instance-level backups** run automatically: the DLM lifecycle policy snapshots the EBS volumes daily and keeps 30 days. Snapshots appear in the EC2 console under *Snapshots* (tagged `devops-academy-snapshot`).
 
 ---
 
 ## Troubleshooting
 
-### Common Issues & Solutions
-
-#### 1. Container Won't Start
-
+### Site returns 521 from Cloudflare
+Cloudflare can't reach the origin on 443. Check that nginx is listening on 443 in the container and the port is published:
 ```bash
-# Check logs
-docker-compose logs backend
-docker-compose logs nginx
-
-# Common causes:
-# - Port already in use: lsof -i :3000
-# - Insufficient memory: free -h
-# - Configuration error: docker-compose config
-
-# Solution: Restart all services
-docker-compose down
-docker-compose up -d
+docker compose ps web && docker compose logs web --tail 20
+sudo ss -tlnp | grep 443
+curl -k https://localhost/ -o /dev/null -w "%{http_code}\n"   # should be 200
 ```
 
-#### 2. MongoDB Connection Failed
-
+### Changes to nginx.conf not taking effect
+The config is baked into the image — rebuild:
 ```bash
-# Verify MongoDB is running
-docker ps | grep mongo
-
-# Check logs
-docker logs mongodb
-
-# Verify connection string in backend
-echo $MONGODB_URI
-
-# Test connection
-docker exec backend npm run test:db
-
-# Rebuild MongoDB volume
-docker-compose down -v
-docker-compose up -d mongo
+docker compose up -d --build web
 ```
 
-#### 3. Nginx SSL Errors
-
+### Certificate renewal failed
+Renewal needs port 80. The pre/post hooks stop/start the web container automatically; if a renewal was interrupted, restart it manually:
 ```bash
-# Check SSL certificate
-openssl x509 -text -noout -in ssl/fullchain.pem
-
-# Verify certificate validity
-curl -I https://devopsacademy.cloud-stacks.com/
-
-# Reload Nginx
-docker-compose exec nginx nginx -t     # Test config
-docker-compose exec nginx nginx -s reload  # Reload
-
-# Check Nginx error log
-docker logs nginx
+cd ~/devopsacademy && docker compose start web
+sudo certbot renew
 ```
 
-#### 4. High Memory Usage
-
+### Backend can't reach MongoDB
 ```bash
-# Check container memory
-docker stats
-
-# Limit container memory in docker-compose.yml:
-services:
-  backend:
-    mem_limit: 512m
-  mongo:
-    mem_limit: 1g
-
-# Restart services
-docker-compose down && docker-compose up -d
+docker compose logs backend --tail 20
+docker compose ps mongo
+# Nuclear option (deletes data):
+docker compose down -v && docker compose up -d
 ```
 
-#### 5. Tests Failing
+### Instance unreachable via SSH
+- Security group must allow port 22 from your IP (check `terraform apply` output / AWS console)
+- Ensure your SSH key matches the key pair (`devops-academy-key`)
 
+### Disk space
 ```bash
-# Run specific test with verbose output
-npx playwright test e2e/api.spec.ts --verbose
-
-# Debug test
-npx playwright test e2e/api.spec.ts --debug
-
-# Record video/screenshots
-npx playwright test --record-video=on
-
-# View failures
-npx playwright show-report
-```
-
-#### 6. DNS Resolution Issues
-
-```bash
-# Check DNS propagation
-nslookup devopsacademy.cloud-stacks.com
-dig devopsacademy.cloud-stacks.com
-
-# Force refresh
-sudo systemctl restart systemd-resolved
-
-# Ping domain
-ping devopsacademy.cloud-stacks.com
-```
-
-### Health Checks
-
-Create `health-check.sh` to monitor service status:
-
-```bash
-#!/bin/bash
-
-echo "=== DevOps Academy Health Check ==="
-
-# Frontend
-echo -n "Frontend: "
-curl -s -o /dev/null -w "%{http_code}" https://devopsacademy.cloud-stacks.com/ && echo " ✓" || echo " ✗"
-
-# API
-echo -n "API: "
-curl -s -o /dev/null -w "%{http_code}" https://devopsacademy.cloud-stacks.com/api/courses && echo " ✓" || echo " ✗"
-
-# Grafana
-echo -n "Grafana: "
-curl -s -o /dev/null -w "%{http_code}" https://devopsacademy.cloud-stacks.com/grafana/ && echo " ✓" || echo " ✗"
-
-# Prometheus
-echo -n "Prometheus: "
-curl -s -o /dev/null -w "%{http_code}" http://localhost:9090 && echo " ✓" || echo " ✗"
-
-# MongoDB
-echo -n "MongoDB: "
-docker exec mongodb mongosh --eval "db.adminCommand('ping')" &>/dev/null && echo " ✓" || echo " ✗"
-
-# Docker containers
-echo -n "Docker services: "
-RUNNING=$(docker-compose ps --services --filter "status=running" | wc -l)
-TOTAL=$(docker-compose ps --services | wc -l)
-echo "$RUNNING/$TOTAL running"
-
-echo "=== End Health Check ==="
-```
-
-Run it:
-```bash
-chmod +x health-check.sh
-./health-check.sh
-
-# Or add to cron for monitoring
-*/15 * * * * /home/azureuser/health-check.sh >> /var/log/devops-academy-health.log
+df -h /
+docker system prune -f          # remove unused images/containers
+docker volume ls                # do NOT prune named volumes (mongo_data etc.)
 ```
 
 ---
 
-## Admin Operations
-
-### Admin Panel Access
-
-```
-URL: https://devopsacademy.cloud-stacks.com/admin.html
-Username: (from environment variable ADMIN_USERNAME)
-Password: (from environment variable ADMIN_PASSWORD)
-```
-
-### Admin Features
-
-```
-1. View All Enrollments
-   - Student details (name, email, phone, course)
-   - Enrollment date and status
-   - Export to CSV
-
-2. Manage Courses
-   - Create/edit/delete courses
-   - Update course content and pricing
-   - Toggle course availability
-
-3. View Analytics
-   - Total enrollments
-   - Unique students
-   - Top courses by enrollment
-   - Revenue tracking (if applicable)
-
-4. User Management
-   - View registered students
-   - Manage student status
-   - View login history
-
-5. Support Tickets
-   - Service requests from students
-   - Respond to inquiries
-   - Mark as resolved
-```
-
-### Backup & Recovery
+## Maintenance
 
 ```bash
-# Full system backup
-sudo tar -czf devops-academy-backup-$(date +%Y%m%d).tar.gz \
-  /home/azureuser/devopsacademy \
-  /etc/nginx \
-  /home/azureuser/.ssh
-
-# Store in Azure Blob Storage
-az storage blob upload \
-  --account-name devopsacademy \
-  --container backups \
-  --name backup-$(date +%Y%m%d).tar.gz \
-  --file devops-academy-backup-$(date +%Y%m%d).tar.gz
-```
-
-### Update & Maintenance
-
-```bash
-# Weekly updates
+# Weekly updates (on the server)
 sudo apt update && sudo apt upgrade -y
 
 # Update Docker images
-docker-compose pull
-docker-compose up -d
+cd ~/devopsacademy && docker compose pull && docker compose up -d
 
-# Clean up unused Docker resources
-docker system prune -a --volumes
+# Check resource usage
+docker stats --no-stream
+free -h && df -h /
 
-# Check disk space
-df -h
-du -sh /home/azureuser/devopsacademy
+# View logs
+docker compose logs --tail=100 backend
+docker compose logs --tail=100 web
 
-# View application logs
-docker-compose logs --tail=100 backend
-docker-compose logs --tail=100 nginx
+# Health check
+curl -s -o /dev/null -w "site: %{http_code}\n" https://devopsacademy.cloud-stacks.com/
+curl -s -o /dev/null -w "api:  %{http_code}\n" https://devopsacademy.cloud-stacks.com/api/courses
+cd ~/devopsacademy && docker compose ps
 ```
 
-### Performance Optimization
+### Rebuilding infrastructure
+
+If the instance ever needs replacement:
 
 ```bash
-# Enable caching headers (already in nginx.conf)
-location ~* \.(jpg|jpeg|png|gif|ico|css|js)$ {
-    expires 365d;
-    add_header Cache-Control "public, immutable";
-}
-
-# Monitor performance
-# Prometheus: http://localhost:9090
-# Grafana: http://localhost:3001
-
-# Analyze slow queries in MongoDB
-docker exec mongodb mongosh --eval "db.setProfilingLevel(1)"
+cd terraform
+terraform destroy    # ⚠️ deletes everything including EBS volumes
+terraform init
+export TF_VAR_ssh_public_key="$(cat ~/.ssh/id_ed25519.pub)"
+terraform apply
+# Then: redeploy the app (see Application Deployment) and reissue the certificate (see SSL/TLS)
+# Finally: update the Cloudflare A record if the Elastic IP changed
 ```
 
 ---
 
-## Quick Start Checklist
-
-- [ ] Prerequisites installed (Docker, git, Node.js)
-- [ ] GitHub repository cloned
-- [ ] `.env` files created with credentials
-- [ ] SSL certificates obtained/configured
-- [ ] DNS A record pointing to Azure VM
-- [ ] Firewall rules configured (ports 80, 443)
-- [ ] `docker-compose.yml` reviewed and customized
-- [ ] Services built and deployed
-- [ ] Health checks passing (all services up)
-- [ ] Frontend accessible via domain
-- [ ] API endpoints responding
-- [ ] Admin panel accessible
-- [ ] Grafana dashboard configured
-- [ ] Automated backups scheduled
-- [ ] Monitoring alerts configured
-
----
-
-## Support & Resources
-
-- **GitHub Issues:** Report bugs at https://github.com/Maged2344/DevopsAcademy/issues
-- **Documentation:** This file + README.md
-- **Logs Location:** `/var/lib/docker/containers/*/` (Docker logs)
-- **Config Location:** `/home/azureuser/devopsacademy/`
-
----
-
-**Last Updated:** June 2026  
-**Version:** 1.0  
+**Last Updated:** December 2026
+**Environment:** AWS us-east-2 · EC2 t3.large · Elastic IP 3.140.157.247
 **Maintainer:** DevOps Academy Team

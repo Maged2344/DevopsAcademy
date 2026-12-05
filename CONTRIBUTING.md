@@ -372,7 +372,7 @@ Only merged pull requests to `main` branch are deployed:
 4. GitHub webhook triggers Jenkins
 5. Jenkins runs tests
 6. If tests pass → builds Docker image
-7. Deploys to Azure VM
+7. Deploys to AWS EC2
 ```
 
 ---

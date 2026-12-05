@@ -13,11 +13,11 @@ Designed, built, and deployed a production-grade e-learning platform for DevOps 
 ### Application Stack
 - Full-stack web application with **Node.js/Express** REST API, **MongoDB** database, and **Nginx** reverse proxy with SSL/TLS termination
 - Admin panel with JWT-authenticated CRUD for course, enrollment, and service request management
-- Containerized with **Docker Compose** (10+ services) and deployed on **Azure VM**
+- Containerized with **Docker Compose** (10+ services) and deployed on **AWS EC2**
 
 ### Infrastructure as Code (Terraform)
-- Multi-cloud IaC modules for **AWS, Azure, GCP, Oracle Cloud, and Alibaba Cloud**
-- Modular architecture with reusable compute, networking, DNS, and security modules per provider
+- **AWS** IaC modules for compute, networking, storage, and backups
+- Modular architecture with reusable compute, networking, storage, and DNS modules
 - Validated and production-ready configurations
 
 ### Configuration Management (Ansible)
@@ -35,7 +35,7 @@ Designed, built, and deployed a production-grade e-learning platform for DevOps 
 - **Jenkins** pipeline with GitHub polling, automated Docker image builds, zero-downtime deployment, and image cleanup
 
 ### Technologies
-`Node.js` · `Express` · `MongoDB` · `Docker` · `Nginx` · `Terraform` · `Ansible` · `Prometheus` · `Grafana` · `Alertmanager` · `cAdvisor` · `Jenkins` · `Azure` · `Git/GitHub`
+`Node.js` · `Express` · `MongoDB` · `Docker` · `Nginx` · `Terraform` · `Ansible` · `Prometheus` · `Grafana` · `Alertmanager` · `cAdvisor` · `Jenkins` · `AWS` · `Git/GitHub`
 
 ---
 
@@ -66,16 +66,16 @@ Complete documentation for all aspects of the DevOps Academy platform:
 
 | Document | Purpose | For |
 |----------|---------|-----|
-| **[terraform/README.md](./terraform/README.md)** | Multi-cloud Terraform IaC for AWS, GCP, Azure, Alibaba, Oracle. Deploy infrastructure with one variable change | DevOps Engineers, Cloud Architects |
+| **[terraform/README.md](./terraform/README.md)** | Terraform IaC for AWS — EC2, VPC, EBS backups. Deploy the infrastructure as code | DevOps Engineers, Cloud Architects |
 | **[ansible/README.md](./ansible/README.md)** | Ansible configuration management — server setup, Docker, app deployment, SSL, monitoring, backups | DevOps Engineers, System Administrators |
-| **[DEPLOYMENT.md](./DEPLOYMENT.md)** | Step-by-step deployment guide, Azure VM setup, Docker configuration, SSL/TLS, monitoring, CI/CD, troubleshooting | DevOps Engineers, System Administrators |
+| **[DEPLOYMENT.md](./DEPLOYMENT.md)** | Step-by-step deployment guide, AWS EC2 setup, Docker configuration, SSL/TLS, monitoring, CI/CD, troubleshooting | DevOps Engineers, System Administrators |
 | **[API.md](./API.md)** | Complete REST API reference with authentication, all endpoints, request/response examples, error handling, rate limiting | Backend Developers, Integrators |
 | **[CONTRIBUTING.md](./CONTRIBUTING.md)** | Development guidelines, git workflow, code standards, testing requirements, commit conventions, security practices | Contributors, Frontend/Backend Developers |
 | **[ARCHITECTURE.md](./ARCHITECTURE.md)** | Technical design documentation, system architecture, data models, API flows, database schema, monitoring setup, scalability | Architects, Senior Developers |
 
 ### Quick Documentation Links
 
-- 🌍 **Multi-Cloud Infrastructure?** → Read [terraform/README.md](./terraform/README.md) (AWS, GCP, Azure, Alibaba, Oracle)
+- 🌍 **Infrastructure as Code?** → Read [terraform/README.md](./terraform/README.md) (AWS)
 - ⚙️ **Server Configuration?** → Read [ansible/README.md](./ansible/README.md) (Ansible automation)
 - 🚀 **Getting Started?** → Read [DEPLOYMENT.md](./DEPLOYMENT.md)
 - 🔌 **Building Integrations?** → Check [API.md](./API.md)
@@ -113,8 +113,8 @@ For complete setup instructions, see **[DEPLOYMENT.md](./DEPLOYMENT.md#local-dev
 
 ```
 ┌─────────────────────────────────────────────────────────────────────┐
-│                         Azure VM (Ubuntu)                            │
-│                         <VM_PUBLIC_IP>                               │
+│                AWS EC2 (Ubuntu 24.04, us-east-2)                     │
+│                Elastic IP: 3.140.157.247                             │
 │                                                                     │
 │  ┌────────────────────────────────────────────────────────────────┐ │
 │  │                    Docker Compose                               │ │
@@ -127,8 +127,7 @@ For complete setup instructions, see **[DEPLOYMENT.md](./DEPLOYMENT.md#local-dev
 │  │        │                                        │              │ │
 │  │        │ SSL (Let's Encrypt)                    │ Volume       │ │
 │  │        ▼                                        ▼              │ │
-│  │   /ssl/fullchain.pem                      mongo_data           │ │
-│  │   /ssl/privkey.pem                                             │ │
+│  │   /etc/letsencrypt                        mongo_data           │ │
 │  └────────────────────────────────────────────────────────────────┘ │
 │                                                                     │
 │  ┌──────────────┐                                                   │
@@ -137,7 +136,7 @@ For complete setup instructions, see **[DEPLOYMENT.md](./DEPLOYMENT.md#local-dev
 │  └──────────────┘                                                   │
 └─────────────────────────────────────────────────────────────────────┘
          ▲
-         │ DNS (Cloudflare A Record)
+         │ DNS (Cloudflare, proxied) + TLS edge termination
          │
    devopsacademy.cloud-stacks.com
 ```
@@ -167,13 +166,13 @@ DevopsAcademy/
 ├── nginx/                      # Web server configuration
 │   └── nginx.conf              # SSL, reverse proxy, caching rules
 │
-├── terraform/                  # Infrastructure as Code (multi-cloud)
-│   ├── main.tf                 # Providers + module orchestration
+├── terraform/                  # Infrastructure as Code (AWS)
+│   ├── main.tf                 # Provider + module orchestration
 │   ├── variables.tf            # Global variable definitions
 │   ├── outputs.tf              # Output values
 │   ├── modules/                # compute, networking, storage, dns
-│   ├── environments/           # Cloud-specific .tfvars files
-│   ├── scripts/user_data.sh    # VM bootstrap script
+│   ├── environments/           # aws.tfvars (region, instance size, etc.)
+│   ├── scripts/user_data.sh    # EC2 bootstrap script (Docker install)
 │   └── README.md               # Terraform documentation
 │
 ├── ansible/                    # Configuration Management
@@ -212,13 +211,13 @@ DevopsAcademy/
 | Web Server    | Nginx (Alpine)                                 |
 | Containers    | Docker, Docker Compose                         |
 | CI/CD         | Jenkins (primary), GitHub Actions (secondary)  |
-| IaC           | Terraform (AWS, GCP, Azure, Alibaba, Oracle)   |
+| IaC           | Terraform (AWS)                                |
 | Config Mgmt   | Ansible (roles: common, docker, app, ssl, monitoring) |
 | Monitoring    | Prometheus, Grafana, Node Exporter             |
 | Testing       | Playwright (86 E2E tests)                      |
-| SSL           | Let's Encrypt (auto-renewed)                   |
-| DNS/CDN       | Cloudflare                                     |
-| Cloud         | Azure VM (prod), Multi-cloud (Terraform)       |
+| SSL           | Let's Encrypt (certbot, auto-renewed)          |
+| DNS/CDN       | Cloudflare (proxied, TLS edge termination)     |
+| Cloud         | AWS EC2 (prod, us-east-2)                      |
 | Auth          | JWT (jsonwebtoken) + bcryptjs                  |
 
 ---
@@ -394,7 +393,7 @@ CMD ["node", "server.js"]
 | Volume | Path | Purpose |
 |--------|------|---------|
 | `mongo_data` | `/data/db` | Persistent database storage |
-| Bind mount | `/home/maged/devopsacademy/ssl` → `/etc/nginx/ssl:ro` | SSL certificates |
+| Bind mount | `/etc/letsencrypt` → `/etc/nginx/ssl:ro` | SSL certificates |
 
 ---
 
@@ -473,62 +472,45 @@ See **[DEPLOYMENT.md#testing-with-playwright](./DEPLOYMENT.md#testing-with-playw
 
 ### Terraform Infrastructure as Code (IaC)
 
-Deploy the entire infrastructure across **5 cloud providers** with a single variable change:
+Deploy the entire infrastructure on **AWS** with Terraform:
 
 ```bash
 cd terraform
 terraform init
-cp environments/aws.tfvars terraform.tfvars   # or: gcp, azure, alibaba, oracle
-export TF_VAR_ssh_public_key="$(cat ~/.ssh/id_rsa.pub)"
+export TF_VAR_ssh_public_key="$(cat ~/.ssh/id_ed25519.pub)"
 terraform apply
 ```
 
-Or use the automated deploy script:
-```bash
-cd terraform
-./deploy.sh aws   # or: gcp, azure, alibaba, oracle
-```
-
-**Supported Cloud Providers:**
-
-| Cloud | Compute | Network | Storage | DNS |
-|-------|---------|---------|---------|-----|
-| **AWS** | EC2 (t3) | VPC + Security Groups | EBS gp3 + DLM Snapshots | Route53 |
-| **GCP** | Compute Engine (e2) | VPC + Firewall Rules | Persistent Disks + Snapshots | Cloud DNS |
-| **Azure** | Virtual Machines | VNet + NSG | Managed Disks | Azure DNS |
-| **Alibaba** | ECS | VPC + VSwitches | Cloud Disks | Alibaba DNS |
-| **Oracle** | OCI Compute | VCN + Security Lists | Block Storage + Backups | Oracle DNS |
+The configuration lives in `terraform.tfvars` (region, instance size, network, backups).
 
 **What Gets Provisioned:**
-- Virtual Machine with Docker & Docker Compose pre-installed (via user_data script)
-- Virtual Private Cloud with subnets, internet gateway, and security rules (ports 22, 80, 443)
-- Persistent storage volume (configurable size, default 100 GB)
-- Automated daily backups with 30-day retention
-- DNS records (A + CNAME) via Cloudflare or native provider
-- Static public IP address
+- EC2 instance (t3.large) with Docker & Docker Compose pre-installed (via user_data script)
+- VPC with subnet, internet gateway, and security group (ports 22, 80, 443)
+- Elastic IP (static public IP)
+- Persistent EBS storage volume (configurable size, default 100 GB)
+- Automated daily EBS snapshots with 30-day retention (DLM lifecycle policy)
 
 **Module Structure:**
 ```
 terraform/
-├── main.tf              # Providers + module orchestration
+├── main.tf              # Provider + module orchestration
 ├── variables.tf         # All configurable variables
 ├── outputs.tf           # Connection info outputs
+├── terraform.tfvars     # Deployment configuration (region, sizes)
 ├── modules/
-│   ├── compute/         # VM provisioning (all 5 clouds)
-│   ├── networking/      # VPC/VNet + security groups
-│   ├── storage/         # Volumes + automated backups
-│   └── dns/             # DNS records (Cloudflare + native)
-├── environments/        # Pre-configured .tfvars per cloud
+│   ├── compute/         # EC2 provisioning (Ubuntu 24.04 + SSH key)
+│   ├── networking/      # VPC + subnets + security groups
+│   ├── storage/         # EBS volumes + DLM snapshot backups
+│   └── dns/             # Route53 records (optional)
+├── environments/        # aws.tfvars (reference values)
 └── scripts/user_data.sh # Docker bootstrap script
 ```
 
 **Full Guide:** See **[terraform/README.md](./terraform/README.md)** for complete documentation including:
-- Cloud-specific deployment examples
 - Configuration variables reference
-- Instance type mapping across providers
+- Instance sizing options
 - Security best practices
 - Remote state configuration
-- CI/CD integration with GitHub Actions
 
 ### Ansible Configuration Management
 
@@ -559,17 +541,19 @@ ansible-playbook playbooks/rollback.yml -e "commit=a889c1c"
 
 **Full Guide:** See **[ansible/README.md](./ansible/README.md)** for tags, variables, vault secrets, and CI/CD integration.
 
-### Azure VM (Legacy)
+### AWS EC2 (Production)
 
-For existing deployments on Azure:
+The production deployment runs on AWS:
 
 | Property | Value |
 |----------|-------|
-| Public IP | *(configured in Cloudflare)* |
-| OS | Ubuntu Noble |
-| User | *(see infrastructure docs)* |
-| Deploy directory | `/home/<user>/devopsacademy/` |
-| SSL certificates | `/home/<user>/devopsacademy/ssl/` |
+| Provider | AWS (us-east-2) |
+| Instance | EC2 t3.large (Ubuntu 24.04 LTS) |
+| Public IP | 3.140.157.247 (Elastic IP) |
+| User | `ubuntu` |
+| Deploy directory | `/home/ubuntu/devopsacademy/` |
+| SSL certificates | `/etc/letsencrypt/live/devopsacademy.cloud-stacks.com/` |
+| Backups | Daily EBS snapshots (DLM, 30-day retention) |
 
 ### Monitoring Stack
 
@@ -593,15 +577,15 @@ See **[DEPLOYMENT.md#monitoring-stack](./DEPLOYMENT.md#monitoring-stack)** for s
 
 ### DNS
 
-- **Provider:** Cloudflare
-- **Record:** A `devopsacademy.cloud-stacks.com` → `<VM_PUBLIC_IP>`
+- **Provider:** Cloudflare (proxied, TLS edge termination)
+- **Record:** A `devopsacademy.cloud-stacks.com` → `3.140.157.247`
 
 ### SSL/TLS
 
-- **Provider:** Let's Encrypt (auto-renewed)
-- **Certificate:** `ssl/fullchain.pem`
-- **Private Key:** `ssl/privkey.pem`
-- **Protocols:** TLS 1.2, TLS 1.3
+- **Provider:** Let's Encrypt (certbot on the server, auto-renewed)
+- **Certificate:** `/etc/letsencrypt/live/devopsacademy.cloud-stacks.com/fullchain.pem`
+- **Private Key:** `/etc/letsencrypt/live/devopsacademy.cloud-stacks.com/privkey.pem`
+- **Protocols:** TLS 1.2, TLS 1.3 (origin) + TLS at the Cloudflare edge
 
 ---
 

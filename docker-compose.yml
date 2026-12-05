@@ -6,9 +6,10 @@ services:
     image: magedmohamed/devopsacademy-web:latest
     container_name: devopsacademy-web
     ports:
-      - "127.0.0.1:8085:80"
+      - "80:80"
+      - "443:443"
     volumes:
-      - /home/maged/devopsacademy/ssl:/etc/nginx/ssl:ro
+      - /etc/letsencrypt:/etc/nginx/ssl:ro
     depends_on:
       - backend
     restart: unless-stopped

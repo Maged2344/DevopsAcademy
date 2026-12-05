@@ -26,14 +26,14 @@ jobs:
             magedmohamed/devopsacademy:latest
             magedmohamed/devopsacademy:${{ github.sha }}
 
-      - name: Deploy to Azure VM
+      - name: Deploy to AWS EC2
         uses: appleboy/ssh-action@v1
         with:
           host: ${{ secrets.VM_HOST }}
-          username: ${{ secrets.VM_USERNAME }}
+          username: ubuntu
           key: ${{ secrets.VM_SSH_KEY }}
           script: |
-            cd /home/maged/devopsacademy
+            cd /home/ubuntu/devopsacademy
             docker compose pull
             docker compose up -d --force-recreate
             docker image prune -f

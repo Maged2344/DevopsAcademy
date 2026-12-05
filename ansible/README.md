@@ -96,13 +96,13 @@ all:
         production:
           ansible_host: YOUR_SERVER_IP
           ansible_user: ubuntu
-          ansible_ssh_private_key_file: ~/.ssh/id_rsa
+          ansible_ssh_private_key_file: ~/.ssh/id_ed25519
 ```
 
 Or use environment variables:
 ```bash
-export SERVER_IP=20.25.62.124
-export SSH_KEY_PATH=~/.ssh/id_rsa
+export SERVER_IP=3.140.157.247
+export SSH_KEY_PATH=~/.ssh/id_ed25519
 ```
 
 ### 2. Test Connection
