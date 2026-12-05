@@ -79,7 +79,7 @@ output "storage_mount_point" {
 
 output "ssh_connection_command" {
   description = "Ready-to-use SSH command (insert your key path)"
-  value       = "ssh -i <your-key-file> ${module.compute.instance_username}@${module.compute.public_ip}"
+  value       = "ssh ${module.compute.instance_username}@${module.compute.public_ip}"
 }
 
 output "deployment_info" {
