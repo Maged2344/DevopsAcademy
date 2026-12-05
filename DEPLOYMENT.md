@@ -167,6 +167,36 @@ ansible-playbook playbooks/site.yml --tags "docker,app"  # all-in-one, subset of
 2. **UFW:** enabling host firewall is defense-in-depth on top of the AWS SG — make sure port 22 stays allowed **before** `ufw enable` or you lock yourself out.
 3. **WSL quirk:** if Ansible warns *"world writable directory … ignoring ansible.cfg"*, run `ANSIBLE_CONFIG=$PWD/ansible.cfg ansible-playbook ...`.
 
+### 💻 Running the stack locally (lab machine, no Ansible)
+
+You can run the full `docker-compose.yml` stack on any machine with Docker.
+The `web` container serves TLS from the host's `/etc/letsencrypt` (mounted
+read-only). On the server the ssl role provisions real certs; locally, create
+a self-signed bootstrap ONCE so nginx can start (same trick the app role
+uses on a fresh server):
+
+```bash
+sudo mkdir -p /etc/letsencrypt/live/devopsacademy.cloud-stacks.com
+sudo openssl req -x509 -nodes -days 365 -newkey rsa:2048 \
+  -keyout /etc/letsencrypt/live/devopsacademy.cloud-stacks.com/privkey.pem \
+  -out /etc/letsencrypt/live/devopsacademy.cloud-stacks.com/fullchain.pem \
+  -subj "/CN=devopsacademy.cloud-stacks.com"
+
+docker compose up -d --build
+```
+
+The browser will warn about the self-signed certificate — expected locally
+(the real Let's Encrypt cert only exists on the server).
+
+**Port conflicts:** if `9090`/`9093` reports *"port is already allocated"*,
+check for stray monitoring containers from earlier experiments (they don't
+carry the `devopsacademy-` prefix, so `docker compose down` won't touch them):
+
+```bash
+docker ps --format '{{.Names}}'      # anything WITHOUT the devopsacademy- prefix
+docker rm -f <stray-container>       # then re-run docker compose up -d
+```
+
 ---
 
 ## 4. Step 3 — DNS: point the domain at the new server
