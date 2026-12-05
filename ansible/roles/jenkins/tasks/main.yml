@@ -105,15 +105,16 @@
       [Service]
       User={{ app_user }}
       Group={{ app_user }}
-      # The /usr/bin/jenkins wrapper builds its java args from these env
-      # vars (JENKINS_PORT/PREFIX/WEBROOT). JENKINS_ARGS in
-      # /etc/default/jenkins is legacy init.d config — the systemd unit
-      # never reads it. Without JENKINS_PREFIX, Jenkins runs at context
-      # root: its own redirects go to /login (bypassing /jenkins), nginx's
-      # SPA fallback serves the homepage, and the UI never appears.
-      Environment="JENKINS_HTTP_PORT={{ jenkins_http_port }}"
+      # The /usr/bin/jenkins wrapper (systemd ExecStart) builds its java args
+      # from these env vars: JENKINS_PORT → --httpPort, JENKINS_PREFIX →
+      # --prefix. JENKINS_ARGS in /etc/default/jenkins is legacy init.d
+      # config — the systemd unit never reads it. Without JENKINS_PREFIX,
+      # Jenkins runs at context root: its own redirects go to /login
+      # (bypassing /jenkins), nginx's SPA fallback serves the homepage,
+      # and the UI never appears. (JENKINS_WEBROOT is already set by the
+      # package unit as %C/jenkins/war — no need to override it.)
+      Environment="JENKINS_PORT={{ jenkins_http_port }}"
       Environment="JENKINS_PREFIX={{ jenkins_prefix }}"
-      Environment="JENKINS_WEBROOT=/var/cache/jenkins/war"
   notify: Restart Jenkins
 
 # 4b. (merged into 4a) — prefix/listen address are env vars on the drop-in:
