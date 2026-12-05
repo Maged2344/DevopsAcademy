@@ -1,31 +1,119 @@
+# ============================================================================
+# DevOps Academy — Build & Deploy Pipeline (GitHub Actions)
+#
+# WHAT THIS WORKFLOW DOES (high level):
+#   1. Runs MANUALLY ONLY (workflow_dispatch) — not on pushes.
+#      (Push-triggered deploys are handled by the Jenkins pipeline, which
+#       polls GitHub every minute — see /Jenkinsfile)
+#   2. Builds the two production Docker images exactly as docker-compose.yml
+#      defines them (frontend nginx + backend Node.js)
+#   3. Pushes them to Docker Hub (tags: latest + commit SHA for rollback)
+#   4. SSHes into the AWS EC2 production server and restarts the stack
+#      with the freshly pushed images
+#
+# REQUIRED REPOSITORY SECRETS (Settings → Secrets and variables → Actions):
+#   DOCKERHUB_USERNAME — Docker Hub username (e.g. magedmohamed)
+#   DOCKERHUB_TOKEN    — Docker Hub access token
+#   VM_HOST            — EC2 public IP (3.140.157.247)
+#   VM_SSH_KEY         — private SSH key for user "ubuntu" on the EC2 instance
+#
+# Full documentation: .github/README.md
+# ============================================================================
+
+# Workflow name — shown in the GitHub Actions UI
 name: Build and Deploy
 
+# ----------------------------------------------------------------------------
+# TRIGGER: manual only.
+# workflow_dispatch adds a "Run workflow" button on the Actions page.
+# Deliberately NOT `push:` because Jenkins auto-deploys on push — running both
+# would deploy twice per commit.
+# ----------------------------------------------------------------------------
 on:
   workflow_dispatch:
 
 jobs:
+  # One job does everything: build → push → deploy
   build-and-deploy:
+    # GitHub-hosted runner (fresh Ubuntu VM with Docker pre-installed)
     runs-on: ubuntu-latest
 
     steps:
+      # ------------------------------------------------------------------
+      # STEP 1 — CHECKOUT
+      # Clone this repository into the runner so the build context
+      # (frontend/, backend/, nginx/) is available.
+      # ------------------------------------------------------------------
       - name: Checkout code
         uses: actions/checkout@v4
 
+      # ------------------------------------------------------------------
+      # STEP 2 — DOCKER HUB LOGIN
+      # Authenticates the Docker CLI using repository secrets so the
+      # following step can push images to the magedmohamed namespace.
+      # ------------------------------------------------------------------
       - name: Login to Docker Hub
         uses: docker/login-action@v3
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
-      - name: Build and push Docker image
+      # ------------------------------------------------------------------
+      # STEP 3 — BUILD & PUSH THE FRONTEND IMAGE
+      # This mirrors `docker-compose.yml` service "web" exactly:
+      #   build context: .            (repo root — the Dockerfile copies from
+      #                                frontend/ and nginx/, so the root
+      #                                MUST be the context)
+      #   Dockerfile: frontend/Dockerfile (nginx:alpine + site files)
+      # Pushed as:  magedmohamed/devopsacademy-web:latest
+      #             magedmohamed/devopsacademy-web:<commit-sha>
+      # The SHA tag lets you roll back to an exact commit later.
+      # ------------------------------------------------------------------
+      - name: Build and push frontend image (web)
         uses: docker/build-push-action@v5
         with:
           context: .
+          file: frontend/Dockerfile
           push: true
           tags: |
-            magedmohamed/devopsacademy:latest
-            magedmohamed/devopsacademy:${{ github.sha }}
+            magedmohamed/devopsacademy-web:latest
+            magedmohamed/devopsacademy-web:${{ github.sha }}
 
+      # ------------------------------------------------------------------
+      # STEP 4 — BUILD & PUSH THE BACKEND IMAGE
+      # Mirrors `docker-compose.yml` service "backend":
+      #   build context: ./backend    (Dockerfile copies package.json and
+      #                                server.js relative to backend/)
+      #   Dockerfile: backend/Dockerfile (node:20-alpine + Express API)
+      # Pushed as:  magedmohamed/devopsacademy-backend:latest
+      #             magedmohamed/devopsacademy-backend:<commit-sha>
+      # ------------------------------------------------------------------
+      - name: Build and push backend image
+        uses: docker/build-push-action@v5
+        with:
+          context: ./backend
+          push: true
+          tags: |
+            magedmohamed/devopsacademy-backend:latest
+            magedmohamed/devopsacademy-backend:${{ github.sha }}
+
+      # ------------------------------------------------------------------
+      # STEP 5 — DEPLOY TO THE AWS EC2 PRODUCTION SERVER
+      # SSHes into the EC2 instance (host/key from secrets, user: ubuntu)
+      # and restarts the Docker Compose stack with the new images:
+      #
+      #   docker compose pull               → download the freshly pushed
+      #                                       images from Docker Hub
+      #   docker compose up -d --force-recreate
+      #                                     → recreate all containers from
+      #                                       the new images (zero-touch
+      #                                       restart, detached mode)
+      #   docker image prune -f             → delete dangling old images to
+      #                                       keep disk usage low
+      #
+      # Result: the app at https://devopsacademy.cloud-stacks.com now runs
+      # the code from the commit this workflow was triggered on.
+      # ------------------------------------------------------------------
       - name: Deploy to AWS EC2
         uses: appleboy/ssh-action@v1
         with:
