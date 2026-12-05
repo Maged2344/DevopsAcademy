@@ -11,7 +11,7 @@ Automated server configuration and application deployment using Ansible — from
 ```
 ┌─────────────────────────────────────────────┐
 │        Ansible Control Node (your machine)  │
-│   ansible-playbook playbooks/site.yml       │
+│   ansible-playbook playbooks/<concern>.yml  │
 └──────────────────┬──────────────────────────┘
                    │ SSH (key: ~/.ssh/id_ed25519)
                    ▼
@@ -53,9 +53,10 @@ ansible/
 │                                   #   SMTP, firewall ports, timezone, packages
 │
 ├── playbooks/
-│   ├── site.yml                    # FULL setup: runs all 6 roles in order (first time)
+│   ├── site.yml                    # OPTIONAL: all five concerns in one command
 │   ├── setup.yml                   # Server prep only: common + docker (no app)
 │   ├── deploy.yml                  # App only: git pull + compose build/up + health check
+│   ├── ssl.yml                     # TLS only: Let's Encrypt cert + renewal (after deploy)
 │   ├── monitoring.yml              # Monitoring config only (prometheus.yml, alerts, Grafana)
 │   └── jenkins.yml                 # Jenkins only (native install, runs as app user)
 │
@@ -114,12 +115,13 @@ ansible-galaxy install -r requirements.yml
 # 3. Test connectivity
 ansible all -m ping
 
-# 4. Run
-ansible-playbook playbooks/site.yml        # full setup (first time)
+# 4. Run (one playbook per concern, in this order on a fresh server)
 ansible-playbook playbooks/setup.yml       # server prep only (packages + Docker)
 ansible-playbook playbooks/deploy.yml      # app update only
+ansible-playbook playbooks/ssl.yml         # TLS only (Let's Encrypt + renewal)
 ansible-playbook playbooks/monitoring.yml  # monitoring config only
 ansible-playbook playbooks/jenkins.yml     # Jenkins only
+ansible-playbook playbooks/site.yml        # optional: all of the above in one command
 ```
 
 ---
@@ -128,11 +130,12 @@ ansible-playbook playbooks/jenkins.yml     # Jenkins only
 
 | Playbook | What it does | When to use |
 |----------|--------------|-------------|
-| `site.yml` | Runs **all 6 roles**: common → docker → app → ssl → monitoring → jenkins. Prints target info before and a deployment summary after. | First-time server provisioning |
 | `setup.yml` | Runs **common + docker only**, then verifies Docker/Compose/UFW. | Prepare a fresh server without deploying the app |
 | `deploy.yml` | App only: `git pull` the latest `main`, `docker compose build + up` (recreate all), waits for HTTP health on port 80, shows container status. | Regular code deployments |
+| `ssl.yml` | TLS only: installs certbot, swaps the self-signed bootstrap for the real Let's Encrypt cert, cert copy, renewal hook + cron. | After deploy.yml on a fresh server; re-run after a DNS fix |
 | `monitoring.yml` | Monitoring config only: renders prometheus.yml + alerts, Grafana datasource/dashboard provisioning, verifies containers. | Changing scrape targets/alert rules; containers themselves come from the compose stack |
 | `jenkins.yml` | Jenkins only: Java + apt repo + Jenkins (native, runs as `ubuntu` with `/jenkins` prefix), waits for the UI. | First Jenkins install or re-aligning a drifted one |
+| `site.yml` | **Optional all-in-one**: runs all five concerns in the order above (common → docker → app → ssl → monitoring → jenkins). Prints target info before and a deployment summary after. | When you prefer one command over five |
 
 Tags available per role: `common`, `docker`, `app`, `ssl`, `monitoring`, `jenkins` — e.g.:
 

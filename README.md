@@ -178,7 +178,7 @@ DevopsAcademy/
 ├── ansible/                    # Configuration Management
 │   ├── ansible.cfg             # Ansible settings
 │   ├── inventory/              # Server inventory + variables
-│   ├── playbooks/              # site.yml, setup.yml, deploy.yml, monitoring.yml, jenkins.yml
+│   ├── playbooks/              # setup.yml, deploy.yml, ssl.yml, monitoring.yml, jenkins.yml (+ optional site.yml)
 │   ├── roles/                  # common, docker, app, ssl, monitoring, jenkins
 │   └── README.md               # Ansible documentation
 │
@@ -523,8 +523,15 @@ After Terraform provisions the VM, Ansible configures everything on it:
 ```bash
 cd ansible
 
-# Full setup (first time)
-ansible-playbook playbooks/site.yml
+# First time — run the playbooks one by one, in this order:
+ansible-playbook playbooks/setup.yml        # server prep (packages, UFW, Docker)
+ansible-playbook playbooks/deploy.yml       # app: clone repo + compose up + health check
+ansible-playbook playbooks/ssl.yml          # Let's Encrypt certificate + renewal
+ansible-playbook playbooks/monitoring.yml   # Prometheus/Grafana config
+ansible-playbook playbooks/jenkins.yml      # Jenkins
+
+# Optional: all five concerns in one command
+# ansible-playbook playbooks/site.yml
 
 # Quick deployment (code changes)
 ansible-playbook playbooks/deploy.yml

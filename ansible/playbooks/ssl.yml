@@ -1,0 +1,50 @@
+# ============================================================================
+# SSL Playbook — LET'S ENCRYPT CERTIFICATE ONLY
+#
+# WHAT IT DOES:
+#   Runs the ssl role, which manages the TLS certificate:
+#     1. Installs certbot (+ nginx plugin)
+#     2. Checks whether a REAL certbot cert exists (the temporary self-signed
+#        bootstrap cert from the app role doesn't count)
+#     3. If needed: removes the bootstrap, stops the web container (frees
+#        port 80), issues the real cert in standalone mode, restarts nginx.
+#        If certbot fails (most common cause: DNS not pointing here yet),
+#        the bootstrap is regenerated so the stack keeps serving — re-run
+#        after fixing DNS to get the real cert.
+#     4. Copies fullchain.pem + privkey.pem into the app dir
+#     5. Creates the renewal post-hook (re-copy certs + restart nginx)
+#     6. Sets the renewal cron (1st & 15th of each month, 04:00)
+#
+# NOTE: on a fresh server run deploy.yml FIRST — the app role starts nginx
+# with a temporary self-signed cert, which this playbook upgrades to the
+# real Let's Encrypt certificate.
+#
+# WHEN TO USE:
+#   After deploy.yml on a fresh server (real cert issuance), or re-running
+#   after a DNS fix.
+#
+# USAGE:
+#   ansible-playbook playbooks/ssl.yml
+# ============================================================================
+
+---
+- name: Deploy SSL Certificate
+  hosts: webservers
+  become: yes
+
+  roles:
+    - role: ssl
+      tags: [ssl, certificates]
+      when: ssl_enabled | bool
+
+  # ---------- POST-TASKS: friendly summary ----------
+  post_tasks:
+    - name: SSL summary
+      debug:
+        msg: |
+          ============================================
+          SSL deployed!
+          ============================================
+          Certificate: https://{{ domain_name }}
+          Renewal:     cron — 1st & 15th of each month, 04:00
+          ============================================

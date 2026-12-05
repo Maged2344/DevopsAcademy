@@ -11,7 +11,8 @@
 #     6. jenkins    → CI/CD server on this VM (skipped if jenkins_enabled=false)
 #
 # WHEN TO USE:
-#   First-time server provisioning, or re-aligning a drifted server.
+#   OPTIONAL all-in-one — when you prefer one command over running the five
+#   per-concern playbooks (setup → deploy → ssl → monitoring → jenkins).
 #   Idempotent — safe to re-run.
 #
 # USAGE:
