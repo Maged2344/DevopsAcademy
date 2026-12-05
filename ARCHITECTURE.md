@@ -142,9 +142,12 @@ The root module composes four modules. Everything is tagged
 
 ### Module 4 — DNS
 
-Route53 module is **provisioned but inactive** (`dns_provider = "none"`): the
-`cloud-stacks.com` zone lives on Cloudflare, which manages the proxied A record.
-Switch `dns_provider = "route53"` to move zone management into Terraform.
+The Route53 module in `main.tf` is **commented out** — DNS is managed by
+**Cloudflare** (the `cloud-stacks.com` zone lives there, proxied A record
+updated in the dashboard). Terraform creates no DNS resources; the module
+directory (`modules/dns/`) is kept for reference. To re-enable Route53:
+uncomment the module in `main.tf` + the `dns_records` output in `outputs.tf`,
+and set `dns_provider = "route53"`.
 
 State is local (`terraform.tfstate`, gitignored) — see `terraform/backend.tf.example`
 for remote-state options. Full docs: `terraform/README.md`.

@@ -9,8 +9,9 @@
 #        Elastic IP + Docker pre-installed via user_data script
 #     3. storage module    → encrypted EBS volume (100GB gp3) attached to the
 #        instance + daily DLM snapshot backups
-#     4. dns module        → Route53 records (inactive: dns_provider = "none",
-#        the cloud-stacks.com zone lives on Cloudflare)
+#     4. dns module        → COMMENTED OUT — DNS is managed by CLOUDFLARE, not
+#        Route53 (the cloud-stacks.com zone lives there), so Terraform
+#        creates no DNS resources. See the commented block at the bottom.
 #
 # STATE:
 #   Local state (terraform.tfstate, gitignored). See backend.tf.example for
@@ -129,17 +130,25 @@ module "storage" {
 }
 
 ################################################################################
-# MODULE 4 — DNS (Route53; inactive with dns_provider = "none" because the
-# cloud-stacks.com zone lives on Cloudflare and the A record is managed there)
+# MODULE 4 — DNS — ⛔ COMMENTED OUT: DNS IS MANAGED BY CLOUDFLARE, NOT ROUTE53
+#
+# The cloud-stacks.com zone lives on Cloudflare, and the proxied A record is
+# updated in the Cloudflare dashboard — so this module is disabled and
+# Terraform creates NO Route53 resources.
+#
+# To re-enable Route53 zone management later:
+#   1. Uncomment the module below
+#   2. Set dns_provider = "route53" in terraform.tfvars
+#   3. Uncomment the dns_records output in outputs.tf
 ################################################################################
 
-module "dns" {
-  source = "./modules/dns"
-
-  cloud_provider = local.cloud_provider_lower
-  domain_name    = var.domain_name
-  dns_provider   = var.dns_provider
-  public_ip      = module.compute.public_ip # A record target
-  labels         = local.common_labels
-  tags           = var.tags
-}
+# module "dns" {
+#   source = "./modules/dns"
+#
+#   cloud_provider = local.cloud_provider_lower
+#   domain_name    = var.domain_name
+#   dns_provider   = var.dns_provider
+#   public_ip      = module.compute.public_ip # A record target
+#   labels         = local.common_labels
+#   tags           = var.tags
+# }

@@ -58,10 +58,12 @@ output "domain_name" {
   value       = var.domain_name
 }
 
-output "dns_records" {
-  description = "DNS records created (empty with dns_provider = \"none\" — Cloudflare manages DNS)"
-  value       = module.dns.dns_records
-}
+# output "dns_records" {
+#   # ⛔ commented out with the dns module in main.tf — DNS is managed by
+#   # Cloudflare, so Terraform has no Route53 records to report.
+#   description = "DNS records created (Cloudflare manages DNS — module disabled)"
+#   value       = module.dns.dns_records
+# }
 
 # --- STORAGE OUTPUTS ----------------------------------------------------------------
 
