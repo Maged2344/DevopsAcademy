@@ -51,6 +51,9 @@
     url: https://pkg.jenkins.io/debian-stable/jenkins.io-2026.key
     dest: /usr/share/keyrings/jenkins-keyring.asc
     mode: '0644'
+    force: yes   # always re-fetch — Jenkins rotates signing keys (the 2023
+                 # key expired 2026-03; without force, a stale key on disk
+                 # would never be replaced and apt update fails with NO_PUBKEY)
 
 - name: Add Jenkins apt repository
   copy:
