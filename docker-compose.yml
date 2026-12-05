@@ -1,81 +1,140 @@
+# ============================================================================
+# Docker Compose — DevOps Academy production stack (10 services)
+#
+# WHAT THIS DEFINES:
+#   3 application services:  web (nginx) → backend (Node.js) → mongo
+#   6 monitoring services:   prometheus, grafana, node-exporter,
+#                            nginx-exporter, mongodb-exporter, cadvisor
+#   1 alerting service:      alertmanager
+#
+# TRAFFIC FLOW:
+#   Internet → Cloudflare (proxied) → EC2 :443 → web (nginx) → backend → mongo
+#
+# DEPLOYMENT NOTES:
+#   • nginx.conf is BAKED into the web image → changes need:
+#       docker compose up -d --build web
+#   • Secrets come from .env on the same directory (gitignored):
+#       AZURE_AI_KEY, SMTP_*, GRAFANA_*
+#   • Named volumes (bottom) persist mongo/prometheus/grafana data across
+#     container recreation.
+#
+# Full documentation: README.md / ARCHITECTURE.md
+# ============================================================================
+
 services:
+  # ============================================================================
+  # WEB — nginx reverse proxy + static site
+  # The entry point of the whole stack: serves the frontend, proxies /api/*
+  # to the backend, /grafana/ to grafana, and exposes TLS termination.
+  # ============================================================================
   web:
     build:
-      context: .
-      dockerfile: frontend/Dockerfile
+      context: .                      # repo root — the Dockerfile copies from
+                                      # frontend/ AND nginx/, so the root MUST
+                                      # be the build context
+      dockerfile: frontend/Dockerfile # nginx:alpine + site files + nginx.conf
     image: magedmohamed/devopsacademy-web:latest
     container_name: devopsacademy-web
     ports:
-      - "80:80"
-      - "443:443"
+      - "80:80"                       # HTTP (301 → HTTPS) + ACME challenges
+      - "443:443"                     # HTTPS (TLS termination, HTTP/2)
     volumes:
+      # Host Let's Encrypt certs (renewed by certbot) → visible to nginx.
+      # Read-only: nginx never writes here.
       - /etc/letsencrypt:/etc/nginx/ssl:ro
     depends_on:
-      - backend
+      - backend                       # start after the backend exists
     restart: unless-stopped
 
+  # ============================================================================
+  # BACKEND — Node.js Express API
+  # Serves /api/* endpoints (auth, enrollments, chatbot via Azure OpenAI).
+  # Metrics at /metrics (scraped by prometheus).
+  # ============================================================================
   backend:
-    build: ./backend
+    build: ./backend                  # context IS the backend dir
     image: magedmohamed/devopsacademy-backend:latest
     container_name: devopsacademy-backend
     environment:
-      - MONGO_URI=mongodb://mongo:27017/devopsacademy
-      - JWT_SECRET=devopsacademy-production-secret-2026
-      - SMTP_HOST=smtp.gmail.com
+      - MONGO_URI=mongodb://mongo:27017/devopsacademy   # compose DNS service name
+      - JWT_SECRET=devopsacademy-production-secret-2026 # ⚠️ hardcoded — consider moving to .env
+      - SMTP_HOST=smtp.gmail.com      # email sending (enrollment notifications)
       - SMTP_PORT=587
       - SMTP_SECURE=false
-      - SMTP_USER=${SMTP_USER:-}
+      - SMTP_USER=${SMTP_USER:-}      # from .env (empty default = disabled)
       - SMTP_PASS=${SMTP_PASS:-}
       - NOTIFY_EMAIL=${NOTIFY_EMAIL:-}
-      - AZURE_AI_ENDPOINT=https://maged-4724-resource.services.ai.azure.com/openai/v1
-      - AZURE_AI_KEY=${AZURE_AI_KEY:-}
+      - AZURE_AI_ENDPOINT=https://maged-4724-resource.services.ai.azure.com/openai/v1  # chatbot LLM
+      - AZURE_AI_KEY=${AZURE_AI_KEY:-}   # from .env — REQUIRED for the chatbot
       - AZURE_AI_MODEL=gpt-4.1
     depends_on:
-      - mongo
+      - mongo                         # start after mongo exists
     restart: unless-stopped
 
+  # ============================================================================
+  # MONGO — MongoDB 7 database
+  # Persists enrollments/users in the named volume (survives recreation).
+  # ============================================================================
   mongo:
     image: mongo:7
     container_name: devopsacademy-mongo
     volumes:
-      - mongo_data:/data/db
+      - mongo_data:/data/db           # named volume → data persists
     restart: unless-stopped
 
   # ===== Monitoring Stack =====
+
+  # ============================================================================
+  # PROMETHEUS — metrics collection + alert evaluation
+  # Pulls metrics from the exporters every 15s, evaluates alerts.yml,
+  # pushes fired alerts to alertmanager:9093.
+  # ============================================================================
   prometheus:
     image: prom/prometheus:latest
     container_name: devopsacademy-prometheus
     volumes:
+      # Config + alert rules are MOUNTED read-only (not baked in) —
+      # edits need only a container restart, no rebuild.
       - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - ./monitoring/prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
-      - prometheus_data:/prometheus
+      - prometheus_data:/prometheus   # time-series storage (30d retention)
     command:
       - '--config.file=/etc/prometheus/prometheus.yml'
       - '--storage.tsdb.path=/prometheus'
       - '--storage.tsdb.retention.time=30d'
-      - '--web.enable-lifecycle'
+      - '--web.enable-lifecycle'      # allows POST /-/reload for config reloads
     ports:
-      - "9090:9090"
+      - "9090:9090"                   # internal (AWS SG blocks externally)
     restart: unless-stopped
 
+  # ============================================================================
+  # GRAFANA — dashboards
+  # Auto-provisioned: Prometheus datasource + 4 dashboards from
+  # monitoring/grafana/provisioning/ (mounted read-only).
+  # ============================================================================
   grafana:
     image: grafana/grafana:latest
     container_name: devopsacademy-grafana
     environment:
-      - GF_SECURITY_ADMIN_USER=${GRAFANA_USER:-admin}
-      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_PASS:-devops2026}
-      - GF_USERS_ALLOW_SIGN_UP=false
+      - GF_SECURITY_ADMIN_USER=${GRAFANA_USER:-admin}          # from .env
+      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_PASS:-devops2026} # ⚠️ change / use .env
+      - GF_USERS_ALLOW_SIGN_UP=false                # no self-registration
       - GF_SERVER_ROOT_URL=https://devopsacademy.cloud-stacks.com/grafana/
-      - GF_SERVER_SERVE_FROM_SUB_PATH=true
+      - GF_SERVER_SERVE_FROM_SUB_PATH=true          # served under /grafana/ via nginx
     volumes:
-      - grafana_data:/var/lib/grafana
-      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - grafana_data:/var/lib/grafana               # dashboards/users persist
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro  # auto-setup
     ports:
-      - "3001:3000"
+      - "3001:3000"                                 # host 3001 → container 3000 (internal)
     depends_on:
       - prometheus
     restart: unless-stopped
 
+  # ============================================================================
+  # NODE-EXPORTER — host/OS metrics (CPU, RAM, disk, network, load)
+  # Mounts host /proc, /sys, / READ-ONLY so it reports HOST metrics
+  # (not its own container's). Source of the vm_alerts group.
+  # ============================================================================
   node-exporter:
     image: prom/node-exporter:latest
     container_name: devopsacademy-node-exporter
@@ -87,18 +146,28 @@ services:
       - '--path.procfs=/host/proc'
       - '--path.sysfs=/host/sys'
       - '--path.rootfs=/rootfs'
+      # ignore the container's own virtual mounts in filesystem stats
       - '--collector.filesystem.mount-points-exclude=^/(sys|proc|dev|host|etc)($$|/)'
     restart: unless-stopped
 
+  # ============================================================================
+  # NGINX-EXPORTER — web server metrics
+  # Scrapes nginx's /nginx_status (stub_status) and exposes
+  # connection/request counters for Prometheus.
+  # ============================================================================
   nginx-exporter:
     image: nginx/nginx-prometheus-exporter:latest
     container_name: devopsacademy-nginx-exporter
     command:
-      - '-nginx.scrape-uri=http://web:80/nginx_status'
+      - '-nginx.scrape-uri=http://web:80/nginx_status'   # the nginx ACL allows this
     depends_on:
       - web
     restart: unless-stopped
 
+  # ============================================================================
+  # MONGODB-EXPORTER — database metrics
+  # --collect-all: connections, operations, replication, storage stats.
+  # ============================================================================
   mongodb-exporter:
     image: percona/mongodb_exporter:0.40
     container_name: devopsacademy-mongodb-exporter
@@ -111,31 +180,47 @@ services:
       - mongo
     restart: unless-stopped
 
+  # ============================================================================
+  # CADVISOR — per-container metrics (CPU, memory, network, disk, restarts)
+  # Needs privileged + host mounts to see ALL containers on the host.
+  # Source of the container_alerts group.
+  # ============================================================================
   cadvisor:
     image: gcr.io/cadvisor/cadvisor:latest
     container_name: devopsacademy-cadvisor
     volumes:
-      - /:/rootfs:ro
-      - /var/run:/var/run:ro
-      - /sys:/sys:ro
-      - /var/lib/docker/:/var/lib/docker:ro
-      - /dev/disk/:/dev/disk:ro
-    privileged: true
+      - /:/rootfs:ro                  # container filesystems
+      - /var/run:/var/run:ro          # docker socket access
+      - /sys:/sys:ro                  # cgroup/sysfs stats
+      - /var/lib/docker/:/var/lib/docker:ro  # container metadata
+      - /dev/disk/:/dev/disk:ro       # disk stats
+    privileged: true                  # required to read host container stats
     devices:
-      - /dev/kmsg
+      - /dev/kmsg                     # kernel message log access
     ports:
-      - "8081:8080"
+      - "8081:8080"                   # host 8081 → container 8080 (internal)
     restart: unless-stopped
 
+  # ============================================================================
+  # ALERTMANAGER — alert routing
+  # Receives fired alerts from prometheus, groups/routes/inhibits them.
+  # (Receivers are currently empty placeholders — no notifications sent.)
+  # ============================================================================
   alertmanager:
     image: prom/alertmanager:latest
     container_name: devopsacademy-alertmanager
     volumes:
       - ./monitoring/alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
     ports:
-      - "9093:9093"
+      - "9093:9093"                   # internal (AWS SG blocks externally)
     restart: unless-stopped
 
+# ============================================================================
+# NAMED VOLUMES — persistent data that survives container recreation
+#   mongo_data      → database files (NEVER delete without a backup)
+#   prometheus_data → 30 days of time-series
+#   grafana_data    → dashboards, users, API keys
+# ============================================================================
 volumes:
   mongo_data:
   prometheus_data:
