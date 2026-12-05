@@ -178,7 +178,7 @@ DevopsAcademy/
 ├── ansible/                    # Configuration Management
 │   ├── ansible.cfg             # Ansible settings
 │   ├── inventory/              # Server inventory + variables
-│   ├── playbooks/              # site.yml, deploy.yml, rollback.yml
+│   ├── playbooks/              # site.yml, setup.yml, deploy.yml, monitoring.yml, jenkins.yml
 │   ├── roles/                  # common, docker, app, ssl, monitoring, jenkins
 │   └── README.md               # Ansible documentation
 │
@@ -528,9 +528,6 @@ ansible-playbook playbooks/site.yml
 
 # Quick deployment (code changes)
 ansible-playbook playbooks/deploy.yml
-
-# Rollback to a commit
-ansible-playbook playbooks/rollback.yml -e "commit=a889c1c"
 ```
 
 **Roles:**
