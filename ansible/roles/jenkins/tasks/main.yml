@@ -11,8 +11,10 @@
 #          "jenkins"; /etc/default/jenkins's JENKINS_USER is init.d-only, so
 #          the existing Jenkinsfile works AS-IS — docker commands and writes
 #          to {{ app_dir }} need no sudo and no permission fights)
-#        • JENKINS_ARGS in /etc/default/jenkins adds --prefix=/jenkins → the
-#          UI is served under https://<domain>/jenkins/ by the nginx proxy
+#        • systemd drop-in env vars: JENKINS_PREFIX=/jenkins (+ port/webroot)
+#          → the /usr/bin/jenkins wrapper builds its java args from ENV
+#          VARS; /etc/default/jenkins (JENKINS_ARGS) is init.d-only legacy
+#          and ignored by the systemd unit (it has no EnvironmentFile=)
 #   5. Chowns the Jenkins home/cache/log dirs to ubuntu
 #   6. Starts + enables the systemd service (handler restarts on config change)
 #   7. Waits for the UI on http://127.0.0.1:8080/jenkins/login
@@ -95,7 +97,7 @@
     state: directory
     mode: '0755'
 
-- name: Run Jenkins as the app user (systemd drop-in)
+- name: Run Jenkins as the app user with the prefix (systemd drop-in)
   copy:
     dest: /etc/systemd/system/jenkins.service.d/override.conf
     mode: '0644'
@@ -103,17 +105,21 @@
       [Service]
       User={{ app_user }}
       Group={{ app_user }}
+      # The /usr/bin/jenkins wrapper builds its java args from these env
+      # vars (JENKINS_PORT/PREFIX/WEBROOT). JENKINS_ARGS in
+      # /etc/default/jenkins is legacy init.d config — the systemd unit
+      # never reads it. Without JENKINS_PREFIX, Jenkins runs at context
+      # root: its own redirects go to /login (bypassing /jenkins), nginx's
+      # SPA fallback serves the homepage, and the UI never appears.
+      Environment="JENKINS_HTTP_PORT={{ jenkins_http_port }}"
+      Environment="JENKINS_PREFIX={{ jenkins_prefix }}"
+      Environment="JENKINS_WEBROOT=/var/cache/jenkins/war"
   notify: Restart Jenkins
 
-# 4b. SERVE UNDER /jenkins — must match the nginx location block
-#     (nginx/nginx.conf) so the UI works behind the reverse proxy
-- name: Configure Jenkins prefix and listen address
-  lineinfile:
-    path: /etc/default/jenkins
-    regexp: "^JENKINS_ARGS="
-    line: 'JENKINS_ARGS="--webroot=/var/cache/jenkins/war --httpPort={{ jenkins_http_port }} --prefix={{ jenkins_prefix }}"'
-    state: present
-  notify: Restart Jenkins
+# 4b. (merged into 4a) — prefix/listen address are env vars on the drop-in:
+#     /usr/bin/jenkins (the systemd ExecStart) reads JENKINS_PORT/PREFIX/
+#     WEBROOT from the environment and never reads JENKINS_ARGS from
+#     /etc/default/jenkins (init.d-only legacy).
 
 # 5. OWNERSHIP — Jenkins home/cache/log must be writable by the app user
 - name: Ensure Jenkins directories are owned by the app user
