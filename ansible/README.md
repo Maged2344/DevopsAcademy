@@ -47,9 +47,12 @@ ansible/
 │   ├── hosts.yml                   # Target servers: production = AWS EC2 (EIP
 │                                   #   from terraform output, or $SERVER_IP env)
 │   └── group_vars/
-│       └── all.yml                 # ALL variables: app name/paths, domain, Docker,
-│                                   #   SSL, monitoring, firewall ports, timezone,
-│                                   #   swap size, system packages
+│       ├── main.yml                  # ALL non-secret variables: app name/paths,
+│                                   #   domain, Docker, SSL, monitoring, firewall
+│                                   #   ports, timezone, swap size, system packages
+│       └── vault.yml                # ⚠ SECRETS (AES256-encrypted): JWT secret,
+│                                   #   Grafana password, SMTP creds, AI key —
+│                                   #   password file: ~/.vault-pass-ansible
 │
 ├── playbooks/
 │   ├── site.yml                    # FULL setup: runs all 5 roles in order (first time)
@@ -184,7 +187,7 @@ ansible-playbook playbooks/site.yml --skip-tags "monitoring"
 
 ---
 
-## Key variables (`inventory/group_vars/all.yml`)
+## Key variables + the secrets vault (`inventory/group_vars/all/`)
 
 | Variable | Default | Purpose |
 |----------|---------|---------|
@@ -193,14 +196,27 @@ ansible-playbook playbooks/site.yml --skip-tags "monitoring"
 | `git_repo` / `git_branch` | GitHub repo / `main` | What gets cloned |
 | `ssl_enabled` | `true` | Run the ssl role |
 | `ssl_email` | `admin@devopsacademy...` | Let's Encrypt account email |
-| `grafana_admin_password` | `devops2026` (or vault) | Grafana login |
 | `jenkins_enabled` | `true` | Run the jenkins role |
 | `jenkins_http_port` | `8080` | Jenkins on the host (proxied via nginx /jenkins/) |
 | `firewall_allowed_ports` | 22, 80, 443, 8080, 9090, 3001 | UFW rules |
 | `timezone` | `Africa/Cairo` | Server timezone |
 | `swap_size` | `2G` | Swap file size |
 
-Secrets (`jwt_secret`, `smtp_pass`, `vault_grafana_password`) can be provided via **Ansible Vault** or `--extra-vars`.
+### Secrets — `vault.yml` (AES256-encrypted)
+
+`main.yml` maps the plain names the roles consume to encrypted `vault_*` values — **no plaintext secret is committed anywhere**. The vault password file is `~/.vault-pass-ansible` (mode 0600, **outside** the repo, referenced by `ansible.cfg` → `vault_password_file`). On a new machine, copy that file over, or delete the `vault_password_file` line to be prompted instead.
+
+| Encrypted key | Feeds |
+|---------------|-------|
+| `vault_jwt_secret` | backend JWT signing (`jwt_secret`) |
+| `vault_grafana_password` | Grafana admin login |
+| `vault_smtp_user` / `vault_smtp_pass` | enrollment email (empty = disabled) |
+| `vault_ai_key` | chatbot AI key (empty = canned replies) |
+
+```bash
+ansible-vault edit inventory/group_vars/all/vault.yml    # change a secret
+ansible-vault rekey inventory/group_vars/all/vault.yml   # change the vault password
+```
 
 ---
 

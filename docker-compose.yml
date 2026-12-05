@@ -61,7 +61,7 @@ services:
     container_name: devopsacademy-backend
     environment:
       - MONGO_URI=mongodb://mongo:27017/devopsacademy   # compose DNS service name
-      - JWT_SECRET=devopsacademy-production-secret-2026 # ⚠️ hardcoded — consider moving to .env
+      - JWT_SECRET=${JWT_SECRET:-devopsacademy-production-secret-2026} # from .env (vault-managed); fallback only for local dev without .env
       - SMTP_HOST=smtp.gmail.com      # email sending (enrollment notifications)
       - SMTP_PORT=587
       - SMTP_SECURE=false
