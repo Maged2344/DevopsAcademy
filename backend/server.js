@@ -210,7 +210,12 @@ app.use((req, res, next) => {
   next();
 });
 
-const JWT_SECRET = process.env.JWT_SECRET || 'devopsacademy-secret-key-change-in-production';
+// JWT_SECRET is REQUIRED — no fallback. Copy .env.example → .env and set it.
+const JWT_SECRET = process.env.JWT_SECRET;
+if (!JWT_SECRET) {
+  console.error('FATAL: JWT_SECRET is not set — copy .env.example to .env and fill it in');
+  process.exit(1);
+}
 const MONGO_URI = process.env.MONGO_URI || 'mongodb://mongo:27017/devopsacademy';
 
 // ===== MongoDB Schemas =====
@@ -1008,12 +1013,17 @@ async function start() {
     await mongoose.connect(MONGO_URI);
     console.log('Connected to MongoDB');
 
-    // Create default admin if none exists
+    // Create the first site admin from ADMIN_USERNAME/ADMIN_PASSWORD (.env) —
+    // skipped when unset (no default credentials in code)
     const adminCount = await Admin.countDocuments();
     if (adminCount === 0) {
-      const hashedPassword = await bcrypt.hash('admin123', 10);
-      await Admin.create({ username: 'admin', password: hashedPassword });
-      console.log('Default admin created: admin / admin123');
+      if (!process.env.ADMIN_USERNAME || !process.env.ADMIN_PASSWORD) {
+        console.log('ADMIN_USERNAME/ADMIN_PASSWORD not set in .env — skipping default admin seed');
+      } else {
+        const hashedPassword = await bcrypt.hash(process.env.ADMIN_PASSWORD, 10);
+        await Admin.create({ username: process.env.ADMIN_USERNAME, password: hashedPassword });
+        console.log(`Default admin created: ${process.env.ADMIN_USERNAME}`);
+      }
     }
 
     // Seed default courses — upsert missing ones

@@ -62,25 +62,19 @@ openssl req -x509 -nodes -days 365 -newkey rsa:2048 \
 `devopsacademy.cloud-stacks.com` because `nginx.conf` references that exact
 path inside the container — browsing is still via `https://localhost`.
 
-### 1b. Optional — local secrets via `.env` (gitignored)
+### 1b. `.env` — secrets (copy from the template — REQUIRED)
 
-Every env var has a fallback, so this is optional. To override locally
-(different JWT secret, SMTP emails, Grafana login), create `.env`:
+`JWT_SECRET` and `GRAFANA_PASS` are **required** — compose refuses to start
+without them (no hardcoded fallbacks anymore). Copy the template and edit:
 
 ```bash
-cat > .env <<'EOF'
-# Optional local overrides (gitignored). Compose reads this automatically.
-JWT_SECRET=local-dev-secret-change-me
-SMTP_USER=             # empty = enrollment emails disabled
-SMTP_PASS=
-NOTIFY_EMAIL=
-GRAFANA_USER=admin
-GRAFANA_PASS=devops2026
-GRAFANA_ROOT_URL=http://localhost:3001/   # keep Grafana on localhost (otherwise its
-                                          # redirects go to the server's domain)
-TLS_CERT_DIR=./certs                      # local self-signed cert (step 1a)
-EOF
+cp .env.example .env
+nano .env    # set JWT_SECRET + GRAFANA_PASS (any long random strings work
+             # locally, e.g. JWT_SECRET=local-dev-secret-change-me); keep
+             # GRAFANA_ROOT_URL + TLS_CERT_DIR as-is for localhost
 ```
+
+`.env` is gitignored; the committed `.env.example` documents every variable.
 
 ---
 
@@ -103,7 +97,7 @@ build). Subsequent starts reuse the cache.
 ```bash
 # Site:  https://localhost          (self-signed warning → click through)
 # Prometheus:  http://localhost:9090
-# Grafana:     http://localhost:3001   (login admin / devops2026)
+# Grafana:     http://localhost:3001   (login = GRAFANA_USER / GRAFANA_PASS from .env)
 # cAdvisor:    http://localhost:8081
 # Alertmanager: http://localhost:9093
 ```
@@ -126,7 +120,7 @@ curl -s http://localhost:9090/-/healthy
 curl -s 'http://localhost:9090/api/v1/targets' | grep -o '"health":"[a-z]*"' | sort | uniq -c
 ```
 
-Grafana login: `admin` / `devops2026` (or your `.env` values).
+Grafana login: `GRAFANA_USER` / `GRAFANA_PASS` from your `.env` (template: `.env.example`).
 
 ---
 

@@ -113,7 +113,7 @@ Every rule: `expr` (PromQL) + `for` (how long it must stay true) + `severity` (w
 
 - **`datasources/datasource.yml`** — registers Prometheus (`http://prometheus:9090`) as the default datasource on startup; no manual setup
 - **`dashboards/dashboards.yml`** — file provider that auto-loads every dashboard JSON under `dashboards/json/`
-- **Login:** `GRAFANA_USER`/`GRAFANA_PASS` from the `.env` (defaults `admin` / `devops2026`) — sign-up disabled
+- **Login:** `GRAFANA_USER`/`GRAFANA_PASS` from the `.env` (template: `.env.example`) — sign-up disabled
 - **URL:** https://devopsacademy.cloud-stacks.com/grafana/ (served from a sub-path via `GF_SERVER_ROOT_URL` + `GF_SERVER_SERVE_FROM_SUB_PATH=true`)
 
 ### The 4 dashboards (JSON — no comments possible in JSON, so documented here)

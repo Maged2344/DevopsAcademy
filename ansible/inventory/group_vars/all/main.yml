@@ -39,6 +39,10 @@ grafana_admin_user: admin                    # Grafana login
 grafana_admin_password: "devops2026"         # Grafana login password
 prometheus_retention: "30d"                  # how long metrics are kept
 
+# --- SITE ADMIN SEED (backend env.j2 → seeds the first admin on a fresh DB) --
+site_admin_user: admin                       # admin panel login
+site_admin_password: "admin123"              # ⚠️ change — seeds only a fresh DB
+
 # --- JENKINS (same VM, native install, served via nginx /jenkins/) -----------
 jenkins_enabled: true                        # run the jenkins role? (site.yml gate)
 jenkins_http_port: 8080                      # Jenkins listens here on the HOST

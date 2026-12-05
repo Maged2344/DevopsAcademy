@@ -526,7 +526,7 @@ docker volume ls | grep -E "prometheus_data|grafana_data"   # 30d retention
 | Prometheus | `http://localhost:9090` | loopback only — SSH tunnel `ssh -L 9090:localhost:9090 ubuntu@<EIP>` |
 | Alertmanager | `http://localhost:9093` | loopback only — same tunnel trick (`-L 9093:localhost:9093`) |
 | cAdvisor UI | `http://localhost:8081` | loopback only |
-| Login | `admin` / `devops2026` (or `.env`) | same (`GRAFANA_USER`/`GRAFANA_PASS` in the server `.env`) |
+| Login | `GRAFANA_USER` / `GRAFANA_PASS` from `.env` | same (rendered by Ansible into the server `.env`) |
 
 ## 9. Known notes / gotchas
 

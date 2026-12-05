@@ -249,7 +249,7 @@ ssh -i ~/.ssh/id_ed25519 ubuntu@$SERVER_IP "docker ps --format 'table {{.Names}}
 ssh -i ~/.ssh/id_ed25519 ubuntu@$SERVER_IP \
   "curl -s http://localhost:9090/api/v1/targets | grep -o '\"job\":\"[^\"]*\",\"health\":\"[^\"]*\"'"
 
-# Grafana dashboard (admin / devops2026 by default)
+# Grafana dashboard (GRAFANA_USER / GRAFANA_PASS from .env)
 https://devopsacademy.cloud-stacks.com/grafana/
 ```
 

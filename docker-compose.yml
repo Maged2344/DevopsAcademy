@@ -13,8 +13,9 @@
 # DEPLOYMENT NOTES:
 #   • nginx.conf is BAKED into the web image → changes need:
 #       docker compose up -d --build web
-#   • Secrets come from .env on the same directory (gitignored):
-#       SMTP_*, GRAFANA_*, JWT_SECRET
+#   • Secrets come from .env on the same directory (gitignored — template:
+#     .env.example): JWT_SECRET, GRAFANA_PASS (REQUIRED — compose fails fast
+#     without them), ADMIN_USERNAME/ADMIN_PASSWORD, SMTP_*, GRAFANA_USER
 #   • Named volumes (bottom) persist mongo/prometheus/grafana data across
 #     container recreation.
 #
@@ -61,13 +62,15 @@ services:
     container_name: devopsacademy-backend
     environment:
       - MONGO_URI=mongodb://mongo:27017/devopsacademy   # compose DNS service name
-      - JWT_SECRET=${JWT_SECRET:-devopsacademy-production-secret-2026} # from .env; fallback only for local dev without .env
+      - JWT_SECRET=${JWT_SECRET:?JWT_SECRET missing - copy .env.example to .env}   # REQUIRED, no fallback
       - SMTP_HOST=smtp.gmail.com      # email sending (enrollment notifications)
       - SMTP_PORT=587
       - SMTP_SECURE=false
       - SMTP_USER=${SMTP_USER:-}      # from .env (empty default = disabled)
       - SMTP_PASS=${SMTP_PASS:-}
       - NOTIFY_EMAIL=${NOTIFY_EMAIL:-}
+      - ADMIN_USERNAME=${ADMIN_USERNAME:-}   # seeds the first site admin on a fresh DB
+      - ADMIN_PASSWORD=${ADMIN_PASSWORD:-}   # (empty defaults = seed skipped)
     depends_on:
       - mongo                         # start after mongo exists
     restart: unless-stopped
@@ -117,8 +120,8 @@ services:
     image: grafana/grafana:latest
     container_name: devopsacademy-grafana
     environment:
-      - GF_SECURITY_ADMIN_USER=${GRAFANA_USER:-admin}          # from .env
-      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_PASS:-devops2026} # ⚠️ change / use .env
+      - GF_SECURITY_ADMIN_USER=${GRAFANA_USER:-admin}          # from .env (username, not secret)
+      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_PASS:?GRAFANA_PASS missing - copy .env.example to .env}  # REQUIRED
       - GF_USERS_ALLOW_SIGN_UP=false                # no self-registration
       - GF_SERVER_ROOT_URL=${GRAFANA_ROOT_URL:-https://devopsacademy.cloud-stacks.com/grafana/}  # .env can override (local: http://localhost:3001/)
       - GF_SERVER_SERVE_FROM_SUB_PATH=true          # served under /grafana/ via nginx
