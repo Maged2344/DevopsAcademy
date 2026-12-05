@@ -69,6 +69,7 @@ Complete documentation for all aspects of the DevOps Academy platform:
 | **[terraform/README.md](./terraform/README.md)** | Terraform IaC for AWS — EC2, VPC, EBS backups. Deploy the infrastructure as code | DevOps Engineers, Cloud Architects |
 | **[ansible/README.md](./ansible/README.md)** | Ansible configuration management — server setup, Docker, app deployment, SSL, monitoring, backups | DevOps Engineers, System Administrators |
 | **[DEPLOYMENT.md](./DEPLOYMENT.md)** | Step-by-step deployment guide, AWS EC2 setup, Docker configuration, SSL/TLS, monitoring, CI/CD, troubleshooting | DevOps Engineers, System Administrators |
+| **[deployment-local.md](./deployment-local.md)** | Run the full stack locally on your PC — every command (cert, override, start, verify, troubleshoot) | Local development |
 | **[API.md](./API.md)** | Complete REST API reference with authentication, all endpoints, request/response examples, error handling, rate limiting | Backend Developers, Integrators |
 | **[CONTRIBUTING.md](./CONTRIBUTING.md)** | Development guidelines, git workflow, code standards, testing requirements, commit conventions, security practices | Contributors, Frontend/Backend Developers |
 | **[ARCHITECTURE.md](./ARCHITECTURE.md)** | Technical design documentation, system architecture, data models, API flows, database schema, monitoring setup, scalability | Architects, Senior Developers |
@@ -106,6 +107,13 @@ cd backend
 npm install
 MONGO_URI=mongodb://localhost:27017/devopsacademy node server.js
 ```
+
+### Local Development (Full stack in Docker, no server)
+
+Run all 10 containers locally with one command — see
+**[deployment-local.md](./deployment-local.md)** for every command
+(one-time cert + PC-only zero-ports override, start, verify, everyday
+commands, troubleshooting).
 
 For complete setup instructions, see **[DEPLOYMENT.md](./DEPLOYMENT.md#local-development-setup)**.
 
