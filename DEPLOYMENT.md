@@ -167,7 +167,7 @@ ansible-playbook playbooks/site.yml --tags "docker,app"  # all-in-one, subset of
 ### 💻 Running the stack locally (lab machine, no Ansible)
 
 **Full runbook with every command: [`deployment-local.md`](deployment-local.md)**
-(one-time self-signed cert, start, verify, everyday commands, troubleshooting).
+(one-time setup, start, verify, everyday commands, troubleshooting).
 
 You can run the full `docker-compose.yml` stack on any machine with Docker.
 The `web` container serves TLS from the host's `/etc/letsencrypt` (mounted

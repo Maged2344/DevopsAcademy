@@ -11,7 +11,7 @@ browser on this machine:
 |---|---|
 | Site (web) | `https://localhost` (port 80 301-redirects to 443) |
 | Prometheus | `http://localhost:9090` (loopback-bound) |
-| Grafana | `http://localhost:3001` (loopback-bound; set `GRAFANA_ROOT_URL` in `.env` — step 1b — so login redirects stay on localhost) |
+| Grafana | `http://localhost:3001` (loopback-bound; set `GRAFANA_ROOT_URL` in `.env` — step 1 — so login redirects stay on localhost) |
 | cAdvisor | `http://localhost:8081` (loopback-bound) |
 | Alertmanager | `http://localhost:9093` (loopback-bound) |
 
@@ -26,6 +26,12 @@ docker --version                      # any recent Docker Engine
 docker compose version                # v2+ (the compose plugin)
 ```
 
+**TLS certificate** — the `web` container mounts `/etc/letsencrypt` and nginx
+exits without a cert there (`devopsacademy-web` stuck in `Restarting` is the
+symptom). If it's missing, create a self-signed one once (needs sudo — see
+[Troubleshooting](#6-troubleshooting)). If `https://localhost` opens, you
+already have it.
+
 > The old `docker-compose` (v1.29.2, pip-installed) can't parse modern compose
 > files. On this PC an alias in `~/.bashrc` routes it to the v2 plugin:
 > `alias docker-compose='docker compose'` — activate with `source ~/.bashrc`
@@ -37,28 +43,9 @@ docker compose version                # v2+ (the compose plugin)
 
 ---
 
-## 1. One-time setup (2 steps)
+## 1. One-time setup (1 optional step)
 
-### 1a. Self-signed TLS certificate (needs sudo, run ONCE)
-
-The `web` container mounts `/etc/letsencrypt` read-only and nginx refuses to
-start without a cert. Create a self-signed bootstrap (same trick the Ansible
-app role uses on a fresh server):
-
-```bash
-sudo mkdir -p /etc/letsencrypt/live/devopsacademy.cloud-stacks.com
-sudo openssl req -x509 -nodes -days 365 -newkey rsa:2048 \
-  -keyout /etc/letsencrypt/live/devopsacademy.cloud-stacks.com/privkey.pem \
-  -out /etc/letsencrypt/live/devopsacademy.cloud-stacks.com/fullchain.pem \
-  -subj "/CN=devopsacademy.cloud-stacks.com"
-```
-
-> The cert's **folder name** must stay `devopsacademy.cloud-stacks.com`
-> (nginx.conf references that exact path) — but you browse via
-> `https://localhost`; the CN mismatch is harmless because the cert is
-> self-signed either way.
-
-### 1b. Optional — local secrets via `.env` (gitignored)
+### 1. Optional — local secrets via `.env` (gitignored)
 
 Every env var has a fallback, so this is optional. To override locally
 (different JWT secret, SMTP emails, Grafana login), create `.env`:
@@ -173,9 +160,8 @@ gunzip -c ~/CloudStacks/devopsacademy-mongo-backup-*.tar.gz | \
 
 | Symptom | Cause + fix |
 |---|---|
-| `port is already allocated` on 80/443/9090 | Something else holds the port — check `sudo ss -ltnp \| grep :80` (or the stray-containers row above), stop it, re-run `docker compose up -d` |
-| web container restarts / nginx: `no "ssl_certificate" is defined` | The cert from step 1a is missing. Run the openssl block once. |
-| `port is already allocated` on 9090/9093 | Stray containers from earlier experiments (no `devopsacademy-` prefix, so `compose down` won't touch them): `docker ps --format '{{.Names}}'` → `docker rm -f <name>` |
+| `port is already allocated` (any port) | Something else holds it — stray containers from earlier experiments (no `devopsacademy-` prefix, so `compose down` won't touch them): `docker ps --format '{{.Names}}'` → `docker rm -f <name>`; or a host process: `sudo ss -ltnp \| grep :9090` — stop it, re-run `docker compose up -d` |
+| web container restarts / nginx: `no "ssl_certificate" is defined` | The cert is missing. Create a self-signed one (needs sudo, run ONCE): <br>`sudo mkdir -p /etc/letsencrypt/live/devopsacademy.cloud-stacks.com` <br>`sudo openssl req -x509 -nodes -days 365 -newkey rsa:2048 \` <br>`  -keyout /etc/letsencrypt/live/devopsacademy.cloud-stacks.com/privkey.pem \` <br>`  -out /etc/letsencrypt/live/devopsacademy.cloud-stacks.com/fullchain.pem \` <br>`  -subj "/CN=devopsacademy.cloud-stacks.com"` <br>The cert's **folder name** must stay as-is (nginx.conf references that exact path) — browsing is still via `https://localhost`. Then `docker compose up -d web`. |
 | `mongo` auth errors after restore | Volume has old data — `docker compose down -v && docker compose up -d`, then restore again |
 
 ---
