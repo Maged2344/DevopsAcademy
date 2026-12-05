@@ -63,3 +63,7 @@ crash.*.log
 # Ansible run logs (ansible.cfg log_path)
 ansible/ansible.log
 *.log
+
+# Ansible secrets — GitHub push protection blocks known token formats
+# (dckr_pat_ etc.), so those live only here, never in git
+ansible/inventory/group_vars/all/secrets-local.yml

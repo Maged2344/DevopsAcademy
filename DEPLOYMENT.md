@@ -256,20 +256,20 @@ https://devopsacademy.cloud-stacks.com/grafana/
 
 | Path | Trigger | Setup | Doc |
 |------|---------|-------|-----|
-| **Jenkins (same VM)** | Auto on every push | Installed by the Ansible `jenkins` role — UI at **`https://<domain>/jenkins/`**. First login: `sudo cat /var/lib/jenkins/secrets/initialAdminPassword` on the server. Create a pipeline job pointing at this repo's `Jenkinsfile` (credential: `dockerhub-credentials`). | [`Jenkinsfile`](Jenkinsfile) · [`ansible/README.md`](ansible/README.md) |
+| **Jenkins (same VM)** | Auto on every push | Fully set up by the Ansible `jenkins` role — UI at **`https://<domain>/jenkins/`**, login from `group_vars` (`jenkins_admin_user`/`jenkins_admin_password`). The pipeline job + `dockerhub-credentials` are created automatically (`init.groovy.d`), no manual wizard. | [`Jenkinsfile`](Jenkinsfile) · [`ansible/README.md`](ansible/README.md) |
 | **GitHub Actions** | Manual button | Repo → Settings → Secrets → Actions: `DOCKERHUB_USERNAME`, `DOCKERHUB_TOKEN`, `VM_HOST` (the EIP), `VM_SSH_KEY` (private key content) | [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) |
 | **Ansible** | Manual, on demand | `ansible-playbook playbooks/deploy.yml` with `SERVER_IP` env | [`ansible/README.md`](ansible/README.md) |
 
-### Jenkins first setup (after the Ansible deploy)
+### Jenkins (fully automated — no manual setup)
 
-1. Open `https://<domain>/jenkins/` → paste the initial admin password:
-   ```bash
-   ssh -i ~/.ssh/id_ed25519 ubuntu@$SERVER_IP "cat /var/lib/jenkins/secrets/initialAdminPassword"
-   ```
-2. Install suggested plugins → create the admin user
-3. Add the Docker Hub credential: Manage Jenkins → Credentials → Add → **ID: `dockerhub-credentials`** (username + token)
-4. Create a **Pipeline** job → Pipeline script from SCM → this repo → it uses the [`Jenkinsfile`](Jenkinsfile)
-5. Every push to `main` auto-deploys (pollSCM every minute)
+The `jenkins.yml` playbook does everything the setup wizard would ask for, via
+`init.groovy.d` Groovy scripts applied on every boot:
+
+1. Logs in at `https://<domain>/jenkins/` with the login from
+   `group_vars/all/main.yml` (`jenkins_admin_user` / `jenkins_admin_password`)
+2. Plugins (Pipeline, git, credentials-binding) are installed by the role via the official plugin-manager jar
+3. The `dockerhub-credentials` credential is created/updated from `jenkins_dockerhub_user` / `jenkins_dockerhub_token`
+4. The pipeline job is created from the repo's [`Jenkinsfile`](Jenkinsfile) — every push to `main` auto-deploys (pollSCM every minute)
 
 ---
 
@@ -282,13 +282,13 @@ https://devopsacademy.cloud-stacks.com/grafana/
 | AWS access keys | `~/.aws/credentials` (local) or env vars | Terraform, AWS CLI | Create via IAM console; rotate regularly |
 | SSH private key | `~/.ssh/id_ed25519` (local) | SSH, Ansible | Never leaves your machine |
 | SSH public key | `terraform/terraform.tfvars` (gitignored) | Terraform → EC2 key pair | ⚠️ keep it set or the key pair gets destroyed |
-| Docker Hub username/token | **Jenkins**: credential `dockerhub-credentials` · **GitHub**: secrets `DOCKERHUB_USERNAME`/`DOCKERHUB_TOKEN` | CI/CD pushes | Create token in Docker Hub → Security |
+| Docker Hub username/token | **Jenkins**: `jenkins_dockerhub_token` in `ansible/inventory/group_vars/all/secrets-local.yml` (**gitignored** — push protection blocks token formats) → pushed into the `dockerhub-credentials` credential · **GitHub**: secrets `DOCKERHUB_USERNAME`/`DOCKERHUB_TOKEN` | CI/CD pushes | Create token in Docker Hub → Security |
 | Grafana admin | `ansible/inventory/group_vars/all/main.yml` (plaintext, committed) | Grafana container (via server `.env`) | Rotate: `docker exec devopsacademy-grafana grafana-cli admin reset-admin-password <new>`, then update `main.yml` |
 | JWT signing secret | `ansible/inventory/group_vars/all/main.yml` — random 64-char value (plaintext, committed) | backend auth | `docker-compose.yml` reads `${JWT_SECRET}` from the server `.env` |
 | SMTP credentials | `ansible/inventory/group_vars/all/main.yml` (empty = disabled) | backend email | Set user/pass in `main.yml` to enable enrollment emails |
 | Cloudflare account/DNS | Cloudflare dashboard (no API token in repo) | DNS A record, proxied TLS | |
 | Let's Encrypt certs | On the server: `/etc/letsencrypt/live/<domain>/` | nginx, certbot renewal | Not a secret to store — issued by certbot |
-| Jenkins admin password | First-run password on the server: `/var/lib/jenkins/secrets/initialAdminPassword` (readable by `ubuntu`); then your own admin user | Jenkins UI at `https://<domain>/jenkins/` | Set up on first login |
+| Jenkins admin password | `ansible/inventory/group_vars/all/main.yml` (plaintext, committed) — `jenkins_admin_user`/`jenkins_admin_password` | Jenkins UI at `https://<domain>/jenkins/` | Set by init.groovy.d on every boot; change it in `main.yml` and re-run `jenkins.yml` |
 | MongoDB backup | `~/CloudStacks/devopsacademy-mongo-backup-20261205.tar.gz` (local) | restore: `mongorestore` | Taken before the Dec 2025 teardown |
 
 **Restore the DB after a fresh deploy (optional):**

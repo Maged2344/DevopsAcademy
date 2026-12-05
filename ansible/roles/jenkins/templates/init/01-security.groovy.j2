@@ -1,0 +1,35 @@
+// ============================================================================
+// 01-security.groovy — security realm + admin account (rendered by Ansible)
+//
+// Jenkins runs every script in init.groovy.d at startup — this must be
+// IDEMPOTENT. The setup wizard is disabled via JAVA_OPTS in the systemd
+// drop-in; this script does what the wizard would have asked for.
+// ============================================================================
+
+import jenkins.model.Jenkins
+import hudson.security.HudsonPrivateSecurityRealm
+import hudson.security.FullControlOnceLoggedInAuthorizationStrategy
+
+def jenkins = Jenkins.get()
+
+// --- Security realm: Jenkins' own user database (no self-signup) ------------
+if (!(jenkins.getSecurityRealm() instanceof HudsonPrivateSecurityRealm)) {
+    jenkins.setSecurityRealm(new HudsonPrivateSecurityRealm(false))
+    println 'jenkins-init: security realm set to Jenkins user database'
+}
+
+// --- Admin account (skip if it already exists — script runs every boot) -----
+try {
+    jenkins.getSecurityRealm().createAccount('{{ jenkins_admin_user }}', '{{ jenkins_admin_password }}')
+    println "jenkins-init: admin user '{{ jenkins_admin_user }}' created"
+} catch (Exception e) {
+    println "jenkins-init: admin user '{{ jenkins_admin_user }}' already exists — skipping"
+}
+
+// --- Authorization: logged-in users get full control, anonymous can read ----
+if (!(jenkins.getAuthorizationStrategy() instanceof FullControlOnceLoggedInAuthorizationStrategy)) {
+    jenkins.setAuthorizationStrategy(new FullControlOnceLoggedInAuthorizationStrategy(true))
+    println 'jenkins-init: authorization set to logged-in-users-full-control'
+}
+
+jenkins.save()

@@ -83,8 +83,10 @@ ansible/
     │
     └── jenkins/                    # Jenkins CI/CD server on the same VM
         ├── tasks/main.yml          #   Java 21 + apt repo + jenkins package,
-        │                           #   runs as app user, --prefix=/jenkins,
-        │                           #   systemd service, health check
+        │                           #   drop-in (app user, /jenkins, no wizard),
+        │                           #   plugins, init.groovy.d, ownership, start
+        ├── templates/init/         #   Groovy: admin user, dockerhub credential,
+        │                           #   pipeline job (automated first-login setup)
         └── handlers/main.yml       #   restart jenkins on config change
 ```
 
@@ -171,7 +173,13 @@ ansible-playbook playbooks/site.yml --skip-tags "jenkins"
 - Runs Jenkins **as the app user (`ubuntu`)** — so the existing `Jenkinsfile` works as-is (docker commands + writes into `{{ app_dir }}` need no sudo and no permission fixes)
 - Starts it with `--prefix=/jenkins` — the UI is served by nginx at **`https://<domain>/jenkins/`** (nginx proxies to the host's port 8080 via `host.docker.internal`, set in docker-compose's `extra_hosts`)
 - Port 8080 is NOT opened in the AWS SG — the only path in is nginx on 443
-- Waits for the UI and points you at the initial admin password (`/var/lib/jenkins/secrets/initialAdminPassword`)
+- **Disables the setup wizard** (`-Djenkins.install.runSetupWizard=false` in the drop-in)
+- Installs the pipeline plugins (**Pipeline, git, credentials-binding**) with the official [plugin-manager jar](https://github.com/jenkinsci/plugin-installation-manager-tool) (dependency-resolved, while Jenkins is stopped)
+- **Automates the entire first-login setup** via `init.groovy.d` Groovy scripts (re-applied idempotently on every boot):
+  - admin user from `jenkins_admin_user` / `jenkins_admin_password`
+  - the `dockerhub-credentials` credential from `jenkins_dockerhub_user` / `jenkins_dockerhub_token`
+  - the pipeline job from the repo's `Jenkinsfile` (polls SCM every minute)
+- Waits for the UI and prints the login
 
 ---
 
@@ -186,6 +194,8 @@ ansible-playbook playbooks/site.yml --skip-tags "jenkins"
 | `ssl_email` | `admin@devopsacademy...` | Let's Encrypt account email |
 | `jenkins_enabled` | `true` | Run the jenkins role |
 | `jenkins_http_port` | `8080` | Jenkins on the host (proxied via nginx /jenkins/) |
+| `jenkins_admin_user` / `jenkins_admin_password` | `admin` / (plaintext) | Jenkins login — created by init.groovy.d, no wizard |
+| `jenkins_dockerhub_token` | `secrets-local.yml` (**gitignored**) | Pushed into the `dockerhub-credentials` credential for the pipeline (GitHub push protection blocks token formats in git) |
 | `firewall_allowed_ports` | 22, 80, 443, 8080 | UFW rules |
 | `timezone` | `Africa/Cairo` | Server timezone |
 | `swap_size` | `2G` | Swap file size |

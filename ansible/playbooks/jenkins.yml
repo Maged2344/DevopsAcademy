@@ -2,12 +2,16 @@
 # Jenkins Playbook — CI/CD SERVER ON THE SAME VM (native apt install)
 #
 # WHAT IT DOES:
-#   Runs the jenkins role, which installs and configures Jenkins:
+#   Runs the jenkins role, which installs and FULLY configures Jenkins:
 #     1. Java 21 + the official Jenkins apt repository
 #     2. Jenkins LTS (native apt package, NOT a container)
 #     3. systemd drop-in → runs as {{ app_user }} (ubuntu) with the
-#        /jenkins prefix, so the repo's Jenkinsfile works as-is
-#     4. Waits for the UI and prints where to log in
+#        /jenkins prefix + the setup wizard disabled
+#     4. Pipeline plugins (Pipeline, git, credentials-binding) via the
+#        official plugin-manager jar
+#     5. init.groovy.d → admin user, dockerhub-credentials, pipeline job —
+#        the whole first-login setup, automated (no wizard, no manual steps)
+#     6. Waits for the UI and prints the login
 #
 # NOTE: the nginx /jenkins/ reverse-proxy block is BAKED into the web image
 # (nginx/nginx.conf) — if nginx.conf changed, rebuild with deploy.yml or:
@@ -39,9 +43,9 @@
           Jenkins deployed!
           ============================================
           UI:     https://{{ domain_name }}/jenkins/
-          First-login password (on the server):
-            cat /var/lib/jenkins/secrets/initialAdminPassword
-          Then: install suggested plugins → create your admin user →
-                add credential 'dockerhub-credentials' → Pipeline job
-                from SCM (the repo's Jenkinsfile runs as-is)
+          Login:  {{ jenkins_admin_user }} / {{ jenkins_admin_password }} (group_vars/all/main.yml)
+          Job:    {{ jenkins_job_name }} — pipeline from the repo's Jenkinsfile,
+                  polls SCM every minute and deploys on push to main
+          All post-install setup was automated (wizard skipped, plugins +
+          credential + job created by init.groovy.d).
           ============================================

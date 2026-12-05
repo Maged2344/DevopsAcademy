@@ -6,18 +6,25 @@
 #   1. Installs Java 21 (Jenkins LTS requirement)
 #   2. Adds the official Jenkins apt repository (GPG key + source)
 #   3. Installs the jenkins package
-#   4. Configures how Jenkins runs:
-#        • systemd drop-in → User/Group = {{ "ubuntu" }} (the unit hardcodes
-#          "jenkins"; /etc/default/jenkins's JENKINS_USER is init.d-only, so
-#          the existing Jenkinsfile works AS-IS — docker commands and writes
-#          to {{ app_dir }} need no sudo and no permission fights)
-#        • systemd drop-in env vars: JENKINS_PREFIX=/jenkins (+ port/webroot)
-#          → the /usr/bin/jenkins wrapper builds its java args from ENV
-#          VARS; /etc/default/jenkins (JENKINS_ARGS) is init.d-only legacy
-#          and ignored by the systemd unit (it has no EnvironmentFile=)
-#   5. Chowns the Jenkins home/cache/log dirs to ubuntu
-#   6. Starts + enables the systemd service (handler restarts on config change)
-#   7. Waits for the UI on http://127.0.0.1:8080/jenkins/login
+#   4. Configures how Jenkins runs (systemd drop-in):
+#        • User/Group = {{ app_user }} (the unit hardcodes "jenkins";
+#          /etc/default/jenkins's JENKINS_USER is init.d-only) → the
+#          Jenkinsfile works AS-IS — docker commands and writes into
+#          {{ app_dir }} need no sudo and no permission fights
+#        • JENKINS_PORT/PREFIX env vars → the /usr/bin/jenkins wrapper
+#          builds its java args from ENV VARS (never JENKINS_ARGS, which
+#          is init.d-only legacy the systemd unit ignores)
+#        • JAVA_OPTS: -Djenkins.install.runSetupWizard=false (no wizard)
+#   5. Installs the pipeline plugins (Pipeline, git, credentials-binding)
+#      with the official plugin-manager jar (while Jenkins is stopped)
+#   6. Drops init.groovy.d scripts — the whole first-login setup, automated
+#      and re-applied idempotently on every boot:
+#        • admin user (jenkins_admin_user/password from group_vars)
+#        • dockerhub-credentials (jenkins_dockerhub_user/token)
+#        • the pipeline job from the repo's Jenkinsfile
+#   7. Chowns the Jenkins home/cache/log dirs to the app user
+#   8. Starts + enables the systemd service (handler restarts on config change)
+#   9. Waits for the UI on http://127.0.0.1:8080/jenkins/login
 #
 # ACCESS:
 #   https://<domain>/jenks/… — nginx (web container) proxies /jenkins/ to the
@@ -25,8 +32,8 @@
 #   Port 8080 itself is NOT opened in the AWS security group — the only path
 #   in is through nginx on 443.
 #
-# FIRST LOGIN:
-#   Initial admin password: /var/lib/jenkins/secrets/initialAdminPassword
+# LOGIN (automated — no setup wizard, no initialAdminPassword):
+#   {{ jenkins_admin_user }} / jenkins_admin_password (group_vars/all/main.yml)
 #
 # DOCKER ACCESS: the docker role already puts the app user (ubuntu) in the
 #   docker group — since Jenkins runs as ubuntu, pipeline docker commands
@@ -115,6 +122,12 @@
       # package unit as %C/jenkins/war — no need to override it.)
       Environment="JENKINS_PORT={{ jenkins_http_port }}"
       Environment="JENKINS_PREFIX={{ jenkins_prefix }}"
+      # JAVA_OPTS: the package unit sets "-Djava.awt.headless=true" — a
+      # drop-in Environment= REPLACES that var, so keep headless and add the
+      # setup-wizard skip. The first-login setup the wizard would ask for is
+      # provided by the init.groovy.d scripts below (admin user, credential,
+      # pipeline job) — nothing manual left.
+      Environment="JAVA_OPTS=-Djava.awt.headless=true -Djenkins.install.runSetupWizard=false"
   notify: Restart Jenkins
 
 # 4b. (merged into 4a) — prefix/listen address are env vars on the drop-in:
@@ -122,7 +135,57 @@
 #     WEBROOT from the environment and never reads JENKINS_ARGS from
 #     /etc/default/jenkins (init.d-only legacy).
 
-# 5. OWNERSHIP — Jenkins home/cache/log must be writable by the app user
+# 5. PLUGINS — the Jenkinsfile pipeline needs Pipeline, git and
+#    credentials-binding. This deb package doesn't ship jenkins-plugin-cli,
+#    so use the official plugin-manager jar (resolves full dependency
+#    trees automatically). Runs while Jenkins is STOPPED (the task above)
+#    — the .jpi files land in JENKINS_HOME/plugins and load on next start.
+- name: Download the Jenkins plugin manager
+  get_url:
+    url: "https://github.com/jenkinsci/plugin-installation-manager-tool/releases/download/{{ jenkins_plugin_manager_version }}/jenkins-plugin-manager-{{ jenkins_plugin_manager_version }}.jar"
+    dest: /opt/jenkins-plugin-manager.jar
+    mode: '0644'
+
+- name: Install the pipeline plugins (with dependencies)
+  command:
+    argv:
+      - java
+      - -jar
+      - /opt/jenkins-plugin-manager.jar
+      - --war
+      - /usr/share/java/jenkins.war
+      - --plugin-download-directory
+      - /var/lib/jenkins/plugins
+      - --plugins
+      - "{{ jenkins_plugins | join(' ') }}"
+  register: plugin_install
+  changed_when: "'ownload' in plugin_install.stdout"   # Downloading/Downloaded
+
+# 6. INIT SCRIPTS — Jenkins runs everything in JENKINS_HOME/init.groovy.d
+#    at startup (after plugins load). These perform the whole first-login
+#    setup the setup wizard would ask for — idempotent, re-applied every boot:
+#      01-security.groovy     → admin user + logged-in-users authorization
+#      02-credentials.groovy  → dockerhub-credentials (username + access token)
+#      03-pipeline-job.groovy → the pipeline job from the repo's Jenkinsfile
+- name: Create the init.groovy.d directory
+  file:
+    path: /var/lib/jenkins/init.groovy.d
+    state: directory
+    mode: '0755'
+
+- name: Deploy the post-install setup scripts (admin user, credential, job)
+  template:
+    src: "init/{{ item }}.j2"
+    dest: "/var/lib/jenkins/init.groovy.d/{{ item }}"
+    mode: '0600'
+  loop:
+    - 01-security.groovy
+    - 02-credentials.groovy
+    - 03-pipeline-job.groovy
+
+# 7. OWNERSHIP — Jenkins home/cache/log must be writable by the app user;
+#    runs LAST so the freshly downloaded plugins and init scripts end up
+#    owned by the app user too (Jenkins runs as them).
 - name: Ensure Jenkins directories are owned by the app user
   file:
     path: "{{ item }}"

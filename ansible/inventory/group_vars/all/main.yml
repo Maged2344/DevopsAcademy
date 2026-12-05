@@ -43,6 +43,17 @@ prometheus_retention: "30d"                  # how long metrics are kept
 jenkins_enabled: true                        # run the jenkins role? (site.yml gate)
 jenkins_http_port: 8080                      # Jenkins listens here on the HOST
 jenkins_prefix: /jenkins                     # must match the nginx location block
+# Post-install setup — ALL automated by the role's init.groovy.d (no wizard):
+jenkins_admin_user: admin                    # Jenkins login
+jenkins_admin_password: "maged500"           # Jenkins login password
+jenkins_dockerhub_user: magedmohamed         # pipeline pushes images here
+jenkins_dockerhub_token: ""                  # set in secrets-local.yml (gitignored) — Docker Hub access token
+jenkins_job_name: devopsacademy-pipeline     # seed job (from the repo's Jenkinsfile)
+jenkins_plugins:                             # installed by the role via plugin-manager
+  - workflow-aggregator                      #   Pipeline
+  - git                                      #   SCM checkout + pollSCM
+  - credentials-binding                      #   credentials() in the Jenkinsfile
+jenkins_plugin_manager_version: "2.17.0"     # jenkins-plugin-manager release
 
 # --- SECRETS (committed in plaintext — see the note in the header) ----------
 jwt_secret: "8ee6e42991f83b56af138b2a6b9caacfff53ee35d42bf4961d9b91fc2c108aca"     # backend auth token signing

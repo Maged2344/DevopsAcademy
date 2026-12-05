@@ -1,0 +1,39 @@
+// ============================================================================
+// 03-pipeline-job.groovy — the pipeline job from the repo's Jenkinsfile
+//
+// Creates (or re-points) the WorkflowJob at the repo's SCM + Jenkinsfile.
+// Runs on every boot — idempotent: the definition is refreshed each time so
+// the job stays in sync with Ansible vars. The pollSCM trigger comes from
+// the Jenkinsfile itself (triggers { pollSCM('* * * * *') }) — no need to
+// configure it here.
+// ============================================================================
+
+import jenkins.model.Jenkins
+import hudson.plugins.git.GitSCM
+import org.jenkinsci.plugins.workflow.job.WorkflowJob
+import org.jenkinsci.plugins.workflow.cps.CpsScmFlowDefinition
+
+def jenkins = Jenkins.get()
+def jobName = '{{ jenkins_job_name }}'
+
+def gitScm = new GitSCM(
+    [ [ $class: 'UserRemoteConfig', name: 'origin', url: '{{ git_repo }}' ] ],
+    [ [ $class: 'BranchSpec', name: '*/{{ git_branch }}' ] ],
+    false,
+    [],
+    null,
+    null,
+    []
+)
+
+def job = jenkins.getItem(jobName)
+if (job == null) {
+    job = jenkins.createProject(WorkflowJob.class, jobName)
+    println "jenkins-init: job '${jobName}' created"
+} else {
+    println "jenkins-init: job '${jobName}' exists — definition refreshed"
+}
+
+job.setDefinition(new CpsScmFlowDefinition(gitScm, 'Jenkinsfile'))
+job.setDescription('DevOps Academy CI/CD — builds, pushes to Docker Hub and deploys on every push to main (managed by Ansible)')
+job.save()
