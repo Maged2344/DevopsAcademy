@@ -2,12 +2,22 @@
 
 ################################################################################
 # Terraform Quick Start Script
-# 
-# This script provides quick deployment steps for the DevOps Academy
-# infrastructure across different cloud providers.
 #
-# Usage: ./deploy.sh <provider>
-# Example: ./deploy.sh aws
+# This script provides quick deployment steps for the DevOps Academy
+# infrastructure on AWS (legacy multi-cloud checks retained for gcp/azure).
+#
+# WHAT IT DOES, in order:
+#   1. Validates the provider argument (aws)
+#   2. Checks prerequisites: terraform + aws CLI installed
+#   3. Checks credentials: env vars or ~/.aws/credentials
+#   4. terraform init          — downloads providers (uses .terraform.lock.hcl)
+#   5. Copies environments/aws.tfvars → terraform.tfvars (if none exists)
+#   6. terraform validate      — syntax/variable check
+#   7. terraform plan -out=tfplan — shows what will be created/changed
+#   8. Asks for confirmation, then terraform apply tfplan
+#   9. Prints outputs + the SSH connection command
+#
+# USAGE: ./deploy.sh aws
 ################################################################################
 
 set -e

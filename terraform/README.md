@@ -141,6 +141,11 @@ terraform init -migrate-state
 - If the Elastic IP is released and re-created, update the Cloudflare A record.
 - Restrict `allowed_ssh_cidr` to your IP for hardened production use.
 
+### ⚠️ Real findings from a plan against the live state (Dec 2026)
+
+1. **`ssh_public_key` must stay in `terraform.tfvars`** — it was passed interactively at deploy time and the local tfvars didn't record it. With the variable empty, `aws_key_pair.main` has `count = 0` and the next plan **destroys the key pair** (the running instance keeps SSH access, but the key pair disappears from AWS and future instances can't use it). Fix applied: the public key is now written in the local (gitignored) `terraform.tfvars`. Verified: plan now reports `0 to add, 1 to change, 0 to destroy`.
+2. **Editing `scripts/user_data.sh` changes the instance's `user_data` hash** — the next `apply` updates the instance **in-place** (no replacement), but cloud-init **only executes on first boot**. If you need to re-run the bootstrap, run the commands manually on the server (first-boot log: `/var/log/cloud-init-output.log`).
+
 ---
 
 **Last Updated:** December 2026

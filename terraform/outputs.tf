@@ -1,54 +1,57 @@
 ################################################################################
-# Compute Outputs
+# Terraform Outputs — DevOps Academy (AWS)
+#
+# Everything here is printed after `terraform apply` and always available via:
+#   terraform output                  (formatted)
+#   terraform output -json            (machine-readable)
+#   terraform output -raw public_ip   (single value)
 ################################################################################
 
+# --- COMPUTE OUTPUTS ------------------------------------------------------------
+
 output "instance_id" {
-  description = "ID of the compute instance"
+  description = "ID of the EC2 instance"
   value       = module.compute.instance_id
 }
 
 output "instance_name" {
-  description = "Name of the compute instance"
+  description = "Name of the EC2 instance"
   value       = module.compute.instance_name
 }
 
 output "public_ip" {
-  description = "Public IP address of the instance"
+  description = "Elastic IP of the instance (3.140.157.247 in production) — the DNS A record target"
   value       = module.compute.public_ip
 }
 
 output "private_ip" {
-  description = "Private IP address of the instance"
+  description = "Private IP of the instance inside the VPC"
   value       = module.compute.private_ip
 }
 
 output "instance_username" {
-  description = "Default username for SSH access"
+  description = "Default SSH username (ubuntu on the AMI)"
   value       = module.compute.instance_username
 }
 
-################################################################################
-# Networking Outputs
-################################################################################
+# --- NETWORKING OUTPUTS ----------------------------------------------------------
 
 output "vpc_id" {
-  description = "VPC/Network ID"
+  description = "VPC ID"
   value       = module.networking.vpc_id
 }
 
 output "subnet_id" {
-  description = "Subnet ID"
+  description = "Public subnet ID"
   value       = module.networking.subnet_id
 }
 
 output "security_group_id" {
-  description = "Security group ID"
+  description = "Security group ID (SSH/HTTP/HTTPS ingress)"
   value       = module.networking.security_group_id
 }
 
-################################################################################
-# DNS Outputs
-################################################################################
+# --- DNS OUTPUTS ------------------------------------------------------------------
 
 output "domain_name" {
   description = "Domain name configured"
@@ -56,39 +59,31 @@ output "domain_name" {
 }
 
 output "dns_records" {
-  description = "DNS records created"
+  description = "DNS records created (empty with dns_provider = \"none\" — Cloudflare manages DNS)"
   value       = module.dns.dns_records
 }
 
-################################################################################
-# Storage Outputs
-################################################################################
+# --- STORAGE OUTPUTS ----------------------------------------------------------------
 
 output "storage_volume_id" {
-  description = "ID of the storage volume"
+  description = "ID of the extra EBS data volume"
   value       = module.storage.volume_id
 }
 
 output "storage_mount_point" {
-  description = "Mount point for storage volume"
+  description = "Mount point of the data volume on the instance (/mnt/data)"
   value       = module.storage.mount_point
 }
 
-################################################################################
-# SSH Connection Details
-################################################################################
+# --- CONVENIENCE OUTPUTS ------------------------------------------------------------
 
 output "ssh_connection_command" {
-  description = "Command to SSH into the instance"
+  description = "Ready-to-use SSH command (insert your key path)"
   value       = "ssh -i <your-key-file> ${module.compute.instance_username}@${module.compute.public_ip}"
 }
 
-################################################################################
-# Deployment Information
-################################################################################
-
 output "deployment_info" {
-  description = "Deployment summary"
+  description = "Deployment summary (one glance)"
   value = {
     cloud_provider = lower(var.cloud_provider)
     region         = var.region
