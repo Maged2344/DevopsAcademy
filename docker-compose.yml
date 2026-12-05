@@ -120,7 +120,7 @@ services:
       - GF_SECURITY_ADMIN_USER=${GRAFANA_USER:-admin}          # from .env
       - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_PASS:-devops2026} # ⚠️ change / use .env
       - GF_USERS_ALLOW_SIGN_UP=false                # no self-registration
-      - GF_SERVER_ROOT_URL=https://devopsacademy.cloud-stacks.com/grafana/
+      - GF_SERVER_ROOT_URL=${GRAFANA_ROOT_URL:-https://devopsacademy.cloud-stacks.com/grafana/}  # .env can override (local: http://localhost:3001/)
       - GF_SERVER_SERVE_FROM_SUB_PATH=true          # served under /grafana/ via nginx
     volumes:
       - grafana_data:/var/lib/grafana               # dashboards/users persist

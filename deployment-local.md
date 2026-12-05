@@ -11,7 +11,7 @@ browser on this machine:
 |---|---|
 | Site (web) | `https://localhost` (port 80 301-redirects to 443) |
 | Prometheus | `http://localhost:9090` (loopback-bound) |
-| Grafana | `http://localhost:3001` (loopback-bound) |
+| Grafana | `http://localhost:3001` (loopback-bound; set `GRAFANA_ROOT_URL` in `.env` — step 1b — so login redirects stay on localhost) |
 | cAdvisor | `http://localhost:8081` (loopback-bound) |
 | Alertmanager | `http://localhost:9093` (loopback-bound) |
 
@@ -53,6 +53,11 @@ sudo openssl req -x509 -nodes -days 365 -newkey rsa:2048 \
   -subj "/CN=devopsacademy.cloud-stacks.com"
 ```
 
+> The cert's **folder name** must stay `devopsacademy.cloud-stacks.com`
+> (nginx.conf references that exact path) — but you browse via
+> `https://localhost`; the CN mismatch is harmless because the cert is
+> self-signed either way.
+
 ### 1b. Optional — local secrets via `.env` (gitignored)
 
 Every env var has a fallback, so this is optional. To override locally
@@ -67,6 +72,8 @@ SMTP_PASS=
 NOTIFY_EMAIL=
 GRAFANA_USER=admin
 GRAFANA_PASS=devops2026
+GRAFANA_ROOT_URL=http://localhost:3001/   # keep Grafana on localhost (otherwise its
+                                          # redirects go to the server's domain)
 EOF
 ```
 
