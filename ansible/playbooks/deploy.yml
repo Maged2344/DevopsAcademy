@@ -60,6 +60,7 @@
       uri:
         url: "http://localhost:80"
         status_code: [200, 301, 302]
+        validate_certs: false   # nginx 301s to HTTPS — the bootstrap self-signed cert would fail verification
       register: health_check
       retries: 10
       delay: 5
