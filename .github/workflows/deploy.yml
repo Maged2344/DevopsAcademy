@@ -111,7 +111,7 @@ jobs:
       #   docker image prune -f             → delete dangling old images to
       #                                       keep disk usage low
       #
-      # Result: the app at https://devopsacademy.cloud-stacks.com now runs
+      # Result: the app at https://devopsacademy1.cloud-stacks.com now runs
       # the code from the commit this workflow was triggered on.
       # ------------------------------------------------------------------
       - name: Deploy to AWS EC2

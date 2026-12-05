@@ -150,7 +150,7 @@ async function sendEnrollmentNotification(enrollment) {
             ${enrollment.message ? `<tr style="background:#f8fafc;"><td style="padding:8px;font-weight:bold;color:#374151;">Message</td><td style="padding:8px;">${enrollment.message}</td></tr>` : ''}
           </table>
           <p style="margin-top:20px;color:#64748b;font-size:0.85rem;">Submitted: ${new Date().toLocaleString('en-EG', { timeZone: 'Africa/Cairo' })}</p>
-          <a href="https://devopsacademy.cloud-stacks.com/admin.html" style="display:inline-block;margin-top:16px;padding:10px 24px;background:#1e40af;color:#fff;text-decoration:none;border-radius:6px;">View in Admin Panel</a>
+          <a href="https://devopsacademy1.cloud-stacks.com/admin.html" style="display:inline-block;margin-top:16px;padding:10px 24px;background:#1e40af;color:#fff;text-decoration:none;border-radius:6px;">View in Admin Panel</a>
         </div>
       `
     });
@@ -180,7 +180,7 @@ async function sendServiceNotification(request) {
             <tr><td style="padding:8px;font-weight:bold;color:#374151;">Description</td><td style="padding:8px;">${request.description}</td></tr>
           </table>
           <p style="margin-top:20px;color:#64748b;font-size:0.85rem;">Submitted: ${new Date().toLocaleString('en-EG', { timeZone: 'Africa/Cairo' })}</p>
-          <a href="https://devopsacademy.cloud-stacks.com/admin.html" style="display:inline-block;margin-top:16px;padding:10px 24px;background:#f59e0b;color:#fff;text-decoration:none;border-radius:6px;">View in Admin Panel</a>
+          <a href="https://devopsacademy1.cloud-stacks.com/admin.html" style="display:inline-block;margin-top:16px;padding:10px 24px;background:#f59e0b;color:#fff;text-decoration:none;border-radius:6px;">View in Admin Panel</a>
         </div>
       `
     });

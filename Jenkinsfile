@@ -131,7 +131,7 @@ pipeline {
     // --------------------------------------------------------------
     post {
         success {
-            echo 'Deployment successful! Site is live at https://devopsacademy.cloud-stacks.com'
+            echo 'Deployment successful! Site is live at https://devopsacademy1.cloud-stacks.com'
         }
         failure {
             echo 'Deployment failed. Check the logs.'

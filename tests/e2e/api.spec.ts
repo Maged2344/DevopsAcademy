@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 
-const BASE_URL = process.env.BASE_URL || 'https://devopsacademy.cloud-stacks.com';
+const BASE_URL = process.env.BASE_URL || 'https://devopsacademy1.cloud-stacks.com';
 const API_URL = `${BASE_URL}/api`;
 
 test.describe('API Smoke Tests @smoke @api', () => {

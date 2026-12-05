@@ -104,7 +104,7 @@ services:
       - GF_SECURITY_ADMIN_USER=${GRAFANA_USER:-admin}                                                  # login username
       - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_PASS:?GRAFANA_PASS missing - copy .env.example to .env}   # login password (required)
       - GF_USERS_ALLOW_SIGN_UP=false                                                         # nobody can create their own account
-      - GF_SERVER_ROOT_URL=${GRAFANA_ROOT_URL:-https://devopsacademy.cloud-stacks.com/grafana/}  # where it's reachable from
+      - GF_SERVER_ROOT_URL=${GRAFANA_ROOT_URL:-https://devopsacademy1.cloud-stacks.com/grafana/}  # where it's reachable from
       - GF_SERVER_SERVE_FROM_SUB_PATH=true                                          # it lives under /grafana/, not at the root
     volumes:
       - grafana_data:/var/lib/grafana                                               # saved dashboards and users

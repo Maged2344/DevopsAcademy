@@ -1,6 +1,6 @@
 import { defineConfig } from '@playwright/test';
 
-const BASE_URL = process.env.BASE_URL || 'https://devopsacademy.cloud-stacks.com';
+const BASE_URL = process.env.BASE_URL || 'https://devopsacademy1.cloud-stacks.com';
 
 export default defineConfig({
   testDir: './e2e',

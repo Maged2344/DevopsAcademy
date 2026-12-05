@@ -20,7 +20,7 @@
 app_name: devopsacademy                      # project + compose name
 app_user: ubuntu                             # OS user that owns the app (EC2 user)
 app_dir: "/home/{{ app_user }}/{{ app_name }}"  # /home/ubuntu/devopsacademy
-domain_name: devopsacademy.cloud-stacks.com  # used by ssl + URL summaries
+domain_name: devopsacademy1.cloud-stacks.com  # used by ssl + URL summaries
 git_repo: https://github.com/Maged2344/DevopsAcademy.git
 git_branch: main                             # what app/deploy playbooks pull
 
@@ -31,7 +31,7 @@ docker_users:                                # users added to the docker group
 
 # --- SSL / LET'S ENCRYPT ----------------------------------------------------
 ssl_enabled: true                            # run the ssl role? (site.yml gate)
-ssl_email: admin@devopsacademy.cloud-stacks.com  # Let's Encrypt account email
+ssl_email: admin@devopsacademy1.cloud-stacks.com  # Let's Encrypt account email
 ssl_dir: "{{ app_dir }}/ssl"                 # where certs get copied
 
 # --- GRAFANA (consumed by the app role's env.j2 → server .env) ---------------
