@@ -9,8 +9,9 @@
 //     2. Builds both production Docker images (web + backend)
 //     3. Pushes them to Docker Hub (magedmohamed/devopsacademy-*)
 //     4. SSHes... no — it deploys LOCALLY on the same machine Jenkins runs on
-//        (the Jenkins workspace copies fresh code to /home/ubuntu/devopsacademy,
-//         rebuilds the stack with --no-cache, and brings it up)
+//        (the Jenkins workspace copies fresh code to /home/ubuntu/devopsacademy
+//         and recreates only the containers that changed — mongo & the
+//         monitoring stack keep running, no down/no --no-cache)
 //
 // TRIGGER: pollSCM every minute — this is why the GitHub Actions workflow
 // (.github/workflows/deploy.yml) is manual-only: it would deploy twice.
@@ -88,43 +89,38 @@ pipeline {
 
         // --------------------------------------------------------------
         // STAGE 4 — DEPLOY: sync fresh code into /home/ubuntu/devopsacademy
-        // (the production directory on this same machine) and restart the
-        // stack with the newly built images.
+        // (the production directory on this same machine) and roll out the
+        // new images WITHOUT stopping the rest of the stack.
+        //
+        // Why no `down`: containers run from baked images, not these source
+        // files, so copying while everything is up is safe. `down` would kill
+        // mongo + the whole monitoring stack → full outage for the length of
+        // the build. Instead `up -d --build` rebuilds only the images whose
+        // inputs changed and recreates ONLY those containers (web + backend)
+        // — mongo, prometheus, grafana, alertmanager and the exporters keep
+        // running untouched. No --no-cache either: the layer cache is
+        // content-addressed, so unchanged layers are reused (fast) and
+        // changed code still produces fresh layers.
         // --------------------------------------------------------------
         stage('Deploy') {
             steps {
                 sh '''
                     DEPLOY_DIR=/home/ubuntu/devopsacademy
+                    WS_DIR=$PWD          # Jenkins workspace (before any cd)
 
+                    # ---- sync fresh code (stack stays UP) ----
+                    # Wipe only the copied code dirs so stale files can't
+                    # linger. .env, ssl/ and the docker volumes survive.
                     cd $DEPLOY_DIR
-
-                    # Stop running containers first (releases bind mounts)
-                    docker compose down || true
-
-                    # Clean old files (keep ssl/ and docker volumes)
-                    # — removes every copied code dir so stale files can't linger
-                    rm -rf $DEPLOY_DIR/frontend $DEPLOY_DIR/backend $DEPLOY_DIR/nginx
-                    docker run --rm -v $DEPLOY_DIR/monitoring:/mnt alpine sh -c "rm -rf /mnt/*" 2>/dev/null || true
-                    rm -rf $DEPLOY_DIR/monitoring
-                    rm -f $DEPLOY_DIR/index.html $DEPLOY_DIR/admin.html $DEPLOY_DIR/course.html
-                    rm -f $DEPLOY_DIR/script.js $DEPLOY_DIR/styles.css $DEPLOY_DIR/logo.png
-                    rm -f $DEPLOY_DIR/nginx.conf $DEPLOY_DIR/Dockerfile
-
-                    cd $OLDPWD
-
-                    # Copy fresh project structure
-                    # (NOTE: .env, ssl/, and the letsencrypt mount survive —
-                    #  secrets and certs are NOT wiped by this cleanup)
+                    rm -rf frontend backend nginx monitoring
+                    cd $WS_DIR
                     cp docker-compose.yml $DEPLOY_DIR/docker-compose.yml
-                    cp -r backend $DEPLOY_DIR/backend
-                    cp -r frontend $DEPLOY_DIR/frontend
-                    cp -r nginx $DEPLOY_DIR/nginx
-                    cp -r monitoring $DEPLOY_DIR/monitoring
+                    cp -r backend frontend nginx monitoring $DEPLOY_DIR/
 
+                    # ---- roll out: recreate only what changed ----
                     cd $DEPLOY_DIR
-                    docker compose build --no-cache   # force-rebuild: guarantee fresh layers
-                    docker compose up -d              # start the whole stack detached
-                    docker image prune -f             # delete dangling old images
+                    docker compose up -d --build   # build + recreate changed containers only
+                    docker image prune -f          # delete dangling old images
                 '''
             }
         }
