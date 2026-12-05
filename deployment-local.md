@@ -4,10 +4,18 @@ Run the **full `docker-compose.yml` stack** (10 containers: web, backend,
 mongo + 7 monitoring containers) on your laptop — no Ansible, no server.
 This is the lab/development environment.
 
-**One rule on this PC:** nothing is published to host ports. The PC-only
-override file (step 3) strips every port binding, so all access goes through
-the compose network via `docker compose exec` — no conflicts with anything
-else running on the machine.
+The stack publishes its ports locally, so everything is reachable from the
+browser on this machine:
+
+| Service | URL |
+|---|---|
+| Site (web) | `https://localhost` (port 80 301-redirects to 443) |
+| Prometheus | `http://localhost:9090` (loopback-bound) |
+| Grafana | `http://localhost:3001` (loopback-bound) |
+| cAdvisor | `http://localhost:8081` (loopback-bound) |
+| Alertmanager | `http://localhost:9093` (loopback-bound) |
+
+The browser warns about the self-signed certificate — expected locally.
 
 ---
 
@@ -29,7 +37,7 @@ docker compose version                # v2+ (the compose plugin)
 
 ---
 
-## 1. One-time setup (3 steps)
+## 1. One-time setup (2 steps)
 
 ### 1a. Self-signed TLS certificate (needs sudo, run ONCE)
 
@@ -45,38 +53,7 @@ sudo openssl req -x509 -nodes -days 365 -newkey rsa:2048 \
   -subj "/CN=devopsacademy.cloud-stacks.com"
 ```
 
-### 1b. The PC-only override file (zero host ports)
-
-`docker-compose.override.yml` is **gitignored** (PC-only). It strips every
-published port so nothing binds 80/443/9090/3001/8081/9093 on your machine.
-Create it in the repo root if it doesn't exist:
-
-```bash
-cat > docker-compose.override.yml <<'EOF'
-# PC-only override (gitignored) — strip ALL published host ports.
-# !override replaces (not merges) the ports list from docker-compose.yml.
-# Access everything via `docker compose exec` on the compose network.
-services:
-  web:
-    ports: !override []
-  prometheus:
-    ports: !override []
-  grafana:
-    ports: !override []
-  cadvisor:
-    ports: !override []
-  alertmanager:
-    ports: !override []
-EOF
-```
-
-Verify it parses and nothing is published:
-
-```bash
-docker compose config | grep -A2 "ports:" | head   # should show NO mappings
-```
-
-### 1c. Optional — local secrets via `.env` (gitignored)
+### 1b. Optional — local secrets via `.env` (gitignored)
 
 Every env var has a fallback, so this is optional. To override locally
 (different JWT secret, SMTP emails, Grafana login), create `.env`:
@@ -109,24 +86,32 @@ build). Subsequent starts reuse the cache.
 
 ## 3. Verify
 
+### From the browser (ports are published locally)
+
+```bash
+# Site:  https://localhost          (self-signed warning → click through)
+# Prometheus:  http://localhost:9090
+# Grafana:     http://localhost:3001   (login admin / devops2026)
+# cAdvisor:    http://localhost:8081
+# Alertmanager: http://localhost:9093
+```
+
+### From the terminal
+
 ```bash
 # All 10 containers up?
 docker compose ps
 
-# Site answers through the compose network (HTTP → 301 → HTTPS):
-docker compose exec web curl -sI http://localhost | head -1      # HTTP/1.1 301
-docker compose exec web curl -sk https://localhost | head -3     # homepage HTML
+# Site answers (HTTP → 301 → HTTPS):
+curl -sI http://localhost | head -1                              # HTTP/1.1 301
+curl -sk https://localhost | head -3                             # homepage HTML
 
 # Backend API:
-docker compose exec web curl -s http://backend:5000/api/courses | head -c 200
+curl -s http://localhost:80/api/courses | head -c 200
 
 # Prometheus healthy + scraping:
-docker compose exec web curl -s http://prometheus:9090/-/healthy
-docker compose exec prometheus wget -qO- \
-  'localhost:9090/api/v1/targets' 2>/dev/null | grep -o '"health":"[a-z]*"' | sort | uniq -c
-
-# Grafana login page (through nginx, sub-path):
-docker compose exec web curl -sk -o /dev/null -w "%{http_code}\n" https://localhost/grafana/login
+curl -s http://localhost:9090/-/healthy
+curl -s 'http://localhost:9090/api/v1/targets' | grep -o '"health":"[a-z]*"' | sort | uniq -c
 ```
 
 Grafana login: `admin` / `devops2026` (or your `.env` values).
@@ -181,11 +166,10 @@ gunzip -c ~/CloudStacks/devopsacademy-mongo-backup-*.tar.gz | \
 
 | Symptom | Cause + fix |
 |---|---|
-| `services.web.ports: [] is invalid` or unknown tag `!override` | You're on compose **v1** (`docker-compose` 1.29.2). Use `docker compose` (space) or the `~/.bashrc` alias — the v2 plugin parses `!override`. |
+| `port is already allocated` on 80/443/9090 | Something else holds the port — check `sudo ss -ltnp \| grep :80` (or the stray-containers row above), stop it, re-run `docker compose up -d` |
 | web container restarts / nginx: `no "ssl_certificate" is defined` | The cert from step 1a is missing. Run the openssl block once. |
 | `port is already allocated` on 9090/9093 | Stray containers from earlier experiments (no `devopsacademy-` prefix, so `compose down` won't touch them): `docker ps --format '{{.Names}}'` → `docker rm -f <name>` |
 | `mongo` auth errors after restore | Volume has old data — `docker compose down -v && docker compose up -d`, then restore again |
-| Override not applied | It must sit **next to** `docker-compose.yml` (repo root) and be named exactly `docker-compose.override.yml`. Check with `docker compose config` |
 
 ---
 
@@ -193,8 +177,8 @@ gunzip -c ~/CloudStacks/devopsacademy-mongo-backup-*.tar.gz | \
 
 | | PC (this runbook) | Server (ansible/) |
 |---|---|---|
-| Ports | **none published** — access via `docker compose exec` | 80/443 published, UFW-gated |
-| TLS | self-signed bootstrap (browser warning irrelevant — nothing published) | real Let's Encrypt + renewal cron |
+| Ports | 80/443 published + loopback monitoring (9090/3001/8081/9093) | 80/443 published, UFW-gated |
+| TLS | self-signed bootstrap — browser warning expected, click through | real Let's Encrypt + renewal cron |
 | Jenkins | not installed (native, server-only) | installed by the jenkins role |
 | Secrets | optional `.env` (fallbacks apply) | `.env` rendered by the app role |
 | Monitoring | same containers/configs from `monitoring/` | same |

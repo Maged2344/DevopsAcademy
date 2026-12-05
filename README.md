@@ -112,8 +112,8 @@ MONGO_URI=mongodb://localhost:27017/devopsacademy node server.js
 
 Run all 10 containers locally with one command — see
 **[deployment-local.md](./deployment-local.md)** for every command
-(one-time cert + PC-only zero-ports override, start, verify, everyday
-commands, troubleshooting).
+(one-time self-signed cert, start, verify, everyday commands,
+troubleshooting).
 
 For complete setup instructions, see **[DEPLOYMENT.md](./DEPLOYMENT.md#local-development-setup)**.
 
