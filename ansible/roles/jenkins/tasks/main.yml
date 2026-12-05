@@ -31,10 +31,13 @@
 # ============================================================================
 
 # 1. JAVA — Jenkins LTS needs Java 17 or 21 (Ubuntu 24.04 ships 21)
+#    lock_timeout: unattended-upgrades on a fresh instance can hold the dpkg
+#    lock — wait up to 10 min instead of failing
 - name: Install Java 21
   apt:
     name: openjdk-21-jdk-headless
     state: present
+    lock_timeout: 600
 
 # 2. JENKINS APT REPO — GPG keyring + source list
 - name: Create keyrings directory
@@ -45,7 +48,7 @@
 
 - name: Add Jenkins GPG key
   get_url:
-    url: https://pkg.jenkins.io/debian-stable/jenkins.io-2023.key
+    url: https://pkg.jenkins.io/debian-stable/jenkins.io-2026.key
     dest: /usr/share/keyrings/jenkins-keyring.asc
     mode: '0644'
 
@@ -63,6 +66,7 @@
     name: jenkins
     state: present
     update_cache: yes
+    lock_timeout: 600
 
 # 4a. RUN AS THE APP USER — the whole app + deploy dir is owned by
 #     {{ app_user }}, so running Jenkins as it makes the existing
