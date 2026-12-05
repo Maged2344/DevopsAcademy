@@ -261,9 +261,10 @@ otherwise every commit would deploy twice.
  │ 3. PUSH    Docker Hub login (Jenkins credentials)              │
  │            push web + backend :latest     [retry ×3]           │
  │ 4. DEPLOY  local deploy into /home/ubuntu/devopsacademy:       │
- │              compose down → wipe stale code dirs               │
- │              copy fresh code → compose build --no-cache        │
- │              compose up -d → image prune                       │
+ │            sync code (stack stays UP — no down)                │
+ │            up -d --build → recreate ONLY changed containers    │
+ │            (web + backend; mongo & monitoring keep running)    │
+ │            image prune                                         │
  └─────────────────────────────────────────────────────────────────┘
 ```
 
