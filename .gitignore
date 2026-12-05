@@ -31,10 +31,6 @@ Thumbs.db
 *.pem
 *.key
 
-# Ansible Vault password files (NEVER commit — the real one lives outside
-# the repo at ~/.vault-pass-ansible)
-.vault-pass*
-
 # SSL certs (generated on server — anchor to repo root so the ansible
 # roles/ssl/ directory stays tracked)
 /ssl/

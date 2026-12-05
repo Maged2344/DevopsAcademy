@@ -32,7 +32,6 @@ devopsacademy-web container — ports 80 + 443 published
 Internet → Cloudflare (proxied, Full strict) → AWS EC2 :443 → nginx container
    │
    ├─ /                    → static site files (frontend/, baked into the image)
-   ├─ /api/chatbot         → backend:3000  (long timeouts — LLM responses)
    ├─ /api/*               → backend:3000  (no-cache, always fresh data)
    ├─ /grafana/            → grafana:3000  (WebSocket-enabled sub-path proxy)
    ├─ /jenkins/            → HOST :8080 via host.docker.internal (native Jenkins)
@@ -53,7 +52,6 @@ Internet → Cloudflare (proxied, Full strict) → AWS EC2 :443 → nginx contai
 | `server :443 ssl` | The real site — TLS 1.2/1.3, HTTP/2, session reuse |
 | `location /nginx_status` | `stub_status` counters for the nginx-exporter (private-ACL) |
 | security headers | `X-Frame-Options`, `X-Content-Type-Options`, `X-XSS-Protection`, HSTS (1 year) |
-| `location /api/chatbot` | Proxy to backend with **120s read timeout** (LLM calls are slow) + no-cache |
 | `location /api/` | Proxy to backend — headers forwarded (`X-Real-IP`, `X-Forwarded-*`), no-cache |
 | `location ^~ /grafana/` | Proxy to Grafana with **WebSocket upgrade** headers (live panels) |
 | `location /jenkins/` | Proxy to the **native Jenkins on the host** (`host.docker.internal:8080`, set via compose `extra_hosts`) with WebSocket + 100MB upload limit |

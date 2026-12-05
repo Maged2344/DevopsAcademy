@@ -5,9 +5,8 @@
 # These are the single source of truth for the ansible roles. Override any of
 # them per-run with --extra-vars.
 #
-# SECRETS live in vault.yml (AES256-encrypted) in this same directory, mapped
-# to plain names in the SECRETS section below. The vault password file is
-# ~/.vault-pass-ansible (outside the repo, referenced by ansible.cfg).
+# NOTE: jwt_secret / grafana_admin_password below are committed in PLAINTEXT
+# (repo owner's choice — no Ansible Vault). Do not make this repo public.
 #
 # Most are consumed by the roles:
 #   common    → timezone, swap_size, system_packages, firewall_allowed_ports
@@ -38,7 +37,7 @@ ssl_dir: "{{ app_dir }}/ssl"                 # where certs get copied
 # --- MONITORING -------------------------------------------------------------
 monitoring_enabled: true                     # run the monitoring role? (site.yml gate)
 grafana_admin_user: admin                    # Grafana login
-grafana_admin_password: "{{ vault_grafana_password }}"  # from the encrypted vault
+grafana_admin_password: "devops2026"         # Grafana login password
 prometheus_retention: "30d"                  # how long metrics are kept
 
 # --- JENKINS (same VM, native install, served via nginx /jenkins/) -----------
@@ -46,23 +45,10 @@ jenkins_enabled: true                        # run the jenkins role? (site.yml g
 jenkins_http_port: 8080                      # Jenkins listens here on the HOST
 jenkins_prefix: /jenkins                     # must match the nginx location block
 
-# --- AI CHATBOT (non-secret config) ------------------------------------------
-# The KEY is a secret — vault_ai_key, mapped in the SECRETS section below.
-# Endpoint: any OpenAI-compatible API (empty = api.openai.com/v1).
-# Empty key → the chatbot serves canned replies (no doomed API calls).
-ai_endpoint: ""
-ai_model: "gpt-4.1"
-
-# --- SECRETS (mapped from the encrypted vault) -------------------------------
-# Real values live in inventory/group_vars/all/vault.yml (AES256-encrypted;
-# password file ~/.vault-pass-ansible, outside the repo). Roles/templates
-# consume these plain names. NO default fallbacks here on purpose: if the
-# vault is missing or undecryptable, the run fails loudly instead of
-# silently deploying a value that was once public in the repo.
-jwt_secret: "{{ vault_jwt_secret }}"               # backend auth token signing
-smtp_user: "{{ vault_smtp_user }}"                 # empty = notifications disabled
-smtp_pass: "{{ vault_smtp_pass }}"
-ai_key: "{{ vault_ai_key }}"                       # empty = chatbot canned replies
+# --- SECRETS (committed in plaintext — see the note in the header) ----------
+jwt_secret: "8ee6e42991f83b56af138b2a6b9caacfff53ee35d42bf4961d9b91fc2c108aca"     # backend auth token signing
+smtp_user: ""                                # empty = notifications disabled
+smtp_pass: ""
 
 # --- FIREWALL (UFW) ---------------------------------------------------------
 # Ports opened on the host. The AWS security group only allows 22/80/443, so

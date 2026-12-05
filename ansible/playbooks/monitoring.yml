@@ -39,6 +39,6 @@
           Monitoring configuration deployed!
           ============================================
           Grafana:     https://{{ domain_name }}/grafana/
-                       (login: {{ grafana_admin_user }} / vault-managed password)
+                       (login: {{ grafana_admin_user }})
           Prometheus:  http://{{ ansible_host }}:9090  (internal — AWS SG blocks it)
           ============================================

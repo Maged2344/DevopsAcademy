@@ -14,7 +14,7 @@
 #   • nginx.conf is BAKED into the web image → changes need:
 #       docker compose up -d --build web
 #   • Secrets come from .env on the same directory (gitignored):
-#       AI_KEY, SMTP_*, GRAFANA_*
+#       SMTP_*, GRAFANA_*, JWT_SECRET
 #   • Named volumes (bottom) persist mongo/prometheus/grafana data across
 #     container recreation.
 #
@@ -52,7 +52,7 @@ services:
 
   # ============================================================================
   # BACKEND — Node.js Express API
-  # Serves /api/* endpoints (auth, enrollments, AI chatbot).
+  # Serves /api/* endpoints (auth, enrollments).
   # Metrics at /metrics (scraped by prometheus).
   # ============================================================================
   backend:
@@ -61,16 +61,13 @@ services:
     container_name: devopsacademy-backend
     environment:
       - MONGO_URI=mongodb://mongo:27017/devopsacademy   # compose DNS service name
-      - JWT_SECRET=${JWT_SECRET:-devopsacademy-production-secret-2026} # from .env (vault-managed); fallback only for local dev without .env
+      - JWT_SECRET=${JWT_SECRET:-devopsacademy-production-secret-2026} # from .env; fallback only for local dev without .env
       - SMTP_HOST=smtp.gmail.com      # email sending (enrollment notifications)
       - SMTP_PORT=587
       - SMTP_SECURE=false
       - SMTP_USER=${SMTP_USER:-}      # from .env (empty default = disabled)
       - SMTP_PASS=${SMTP_PASS:-}
       - NOTIFY_EMAIL=${NOTIFY_EMAIL:-}
-      - AI_ENDPOINT=${AI_ENDPOINT:-}     # any OpenAI-compatible endpoint (optional)
-      - AI_KEY=${AI_KEY:-}               # from .env — unset → chatbot uses canned replies
-      - AI_MODEL=${AI_MODEL:-gpt-4.1}
     depends_on:
       - mongo                         # start after mongo exists
     restart: unless-stopped

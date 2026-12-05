@@ -47,12 +47,10 @@ ansible/
 │   ├── hosts.yml                   # Target servers: production = AWS EC2 (EIP
 │                                   #   from terraform output, or $SERVER_IP env)
 │   └── group_vars/
-│       ├── main.yml                  # ALL non-secret variables: app name/paths,
-│                                   #   domain, Docker, SSL, monitoring, firewall
-│                                   #   ports, timezone, swap size, system packages
-│       └── vault.yml                # ⚠ SECRETS (AES256-encrypted): JWT secret,
-│                                   #   Grafana password, SMTP creds, AI key —
-│                                   #   password file: ~/.vault-pass-ansible
+│       └── main.yml                  # ALL variables (secrets in plaintext):
+│                                   #   app name/paths, domain, Docker, SSL,
+│                                   #   monitoring, jwt_secret, grafana password,
+│                                   #   SMTP, firewall ports, timezone, packages
 │
 ├── playbooks/
 │   ├── site.yml                    # FULL setup: runs all 6 roles in order (first time)
@@ -191,7 +189,7 @@ ansible-playbook playbooks/site.yml --skip-tags "monitoring"
 
 ---
 
-## Key variables + the secrets vault (`inventory/group_vars/all/`)
+## Key variables (`inventory/group_vars/all/main.yml`)
 
 | Variable | Default | Purpose |
 |----------|---------|---------|
@@ -206,21 +204,9 @@ ansible-playbook playbooks/site.yml --skip-tags "monitoring"
 | `timezone` | `Africa/Cairo` | Server timezone |
 | `swap_size` | `2G` | Swap file size |
 
-### Secrets — `vault.yml` (AES256-encrypted)
+### Secrets
 
-`main.yml` maps the plain names the roles consume to encrypted `vault_*` values — **no plaintext secret is committed anywhere**. The vault password file is `~/.vault-pass-ansible` (mode 0600, **outside** the repo, referenced by `ansible.cfg` → `vault_password_file`). On a new machine, copy that file over, or delete the `vault_password_file` line to be prompted instead.
-
-| Encrypted key | Feeds |
-|---------------|-------|
-| `vault_jwt_secret` | backend JWT signing (`jwt_secret`) |
-| `vault_grafana_password` | Grafana admin login |
-| `vault_smtp_user` / `vault_smtp_pass` | enrollment email (empty = disabled) |
-| `vault_ai_key` | chatbot AI key (empty = canned replies) |
-
-```bash
-ansible-vault edit inventory/group_vars/all/vault.yml    # change a secret
-ansible-vault rekey inventory/group_vars/all/vault.yml   # change the vault password
-```
+Secret values (`jwt_secret`, `grafana_admin_password`, `smtp_user`, `smtp_pass`) live directly in `main.yml`, committed in **plaintext** by choice — do not make this repo public as-is. The `app` role renders them into the server's `.env` (mode 0600). Override any per-run with `--extra-vars`, e.g. `ansible-playbook playbooks/site.yml -e "jwt_secret=<value>"`.
 
 ---
 

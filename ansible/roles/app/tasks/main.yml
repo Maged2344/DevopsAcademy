@@ -39,7 +39,7 @@
 
 # 3. SECRETS — .env with all runtime config (DB URI, JWT, SMTP, Grafana).
 #    Mode 0600: only the app user can read it. Values come from group_vars
-#    or --extra-vars / Ansible Vault.
+#    or --extra-vars.
 - name: Create .env file
   template:
     src: env.j2

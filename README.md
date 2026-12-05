@@ -540,7 +540,7 @@ ansible-playbook playbooks/deploy.yml
 | `ssl` | Let's Encrypt certificates, auto-renewal hooks |
 | `monitoring` | Prometheus config, alert rules, Grafana datasource provisioning |
 
-**Full Guide:** See **[ansible/README.md](./ansible/README.md)** for tags, variables, vault secrets, and CI/CD integration.
+**Full Guide:** See **[ansible/README.md](./ansible/README.md)** for tags, variables, secrets, and CI/CD integration.
 
 ### AWS EC2 (Production)
 
