@@ -122,7 +122,10 @@
   register: compose_up
 
 # 6. VERIFY — show container table + poll until nginx answers on port 80
-#    (10 retries × 5s; 301/302 count as healthy since HTTP redirects to HTTPS)
+#    (10 retries × 5s). nginx 301-redirects HTTP → HTTPS, and the redirect
+#    target may carry the SELF-SIGNED bootstrap cert (or a cert whose CN is
+#    the domain, not "localhost") — so cert verification is off. We only care
+#    that nginx answers; the ssl role is responsible for the certificate.
 - name: Display running containers
   command: docker ps --format "table {{'{{'}}.Names{{'}}'}}\t{{'{{'}}.Status{{'}}'}}\t{{'{{'}}.Ports{{'}}'}}"
   register: docker_ps
@@ -136,6 +139,7 @@
   uri:
     url: "http://localhost:80"
     status_code: [200, 301, 302]
+    validate_certs: false
   register: health_check
   retries: 10
   delay: 5
