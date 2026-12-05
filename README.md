@@ -178,8 +178,8 @@ DevopsAcademy/
 ├── ansible/                    # Configuration Management
 │   ├── ansible.cfg             # Ansible settings
 │   ├── inventory/              # Server inventory + variables
-│   ├── playbooks/              # setup.yml, deploy.yml, ssl.yml, monitoring.yml, jenkins.yml (+ optional site.yml)
-│   ├── roles/                  # common, docker, app, ssl, monitoring, jenkins
+│   ├── playbooks/              # setup.yml, deploy.yml, ssl.yml, jenkins.yml (+ optional site.yml)
+│   ├── roles/                  # common, docker, app, ssl, jenkins
 │   └── README.md               # Ansible documentation
 │
 ├── tests/                      # E2E test suite (Playwright)
@@ -216,7 +216,7 @@ DevopsAcademy/
 | Containers    | Docker, Docker Compose                         |
 | CI/CD         | Jenkins (primary), GitHub Actions (secondary)  |
 | IaC           | Terraform (AWS)                                |
-| Config Mgmt   | Ansible (roles: common, docker, app, ssl, monitoring) |
+| Config Mgmt   | Ansible (roles: common, docker, app, ssl) |
 | Monitoring    | Prometheus, Grafana, Node Exporter             |
 | Testing       | Playwright (86 E2E tests)                      |
 | SSL           | Let's Encrypt (certbot, auto-renewed)          |
@@ -527,10 +527,9 @@ cd ansible
 ansible-playbook playbooks/setup.yml        # server prep (packages, UFW, Docker)
 ansible-playbook playbooks/deploy.yml       # app: clone repo + compose up + health check
 ansible-playbook playbooks/ssl.yml          # Let's Encrypt certificate + renewal
-ansible-playbook playbooks/monitoring.yml   # Prometheus/Grafana config
 ansible-playbook playbooks/jenkins.yml      # Jenkins
 
-# Optional: all five concerns in one command
+# Optional: all four concerns in one command
 # ansible-playbook playbooks/site.yml
 
 # Quick deployment (code changes)
@@ -545,7 +544,6 @@ ansible-playbook playbooks/deploy.yml
 | `docker` | Docker Engine + Compose, daemon config, cleanup cron |
 | `app` | Clone repo, .env generation, docker compose up, health check, backup cron |
 | `ssl` | Let's Encrypt certificates, auto-renewal hooks |
-| `monitoring` | Prometheus config, alert rules, Grafana datasource provisioning |
 
 **Full Guide:** See **[ansible/README.md](./ansible/README.md)** for tags, variables, secrets, and CI/CD integration.
 

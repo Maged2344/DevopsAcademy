@@ -110,8 +110,7 @@ Run the playbooks **one by one, in this order** (one per concern):
 | 1 | `setup.yml` | Server prep: packages, swap, UFW, fail2ban, sysctl, Docker Engine + Compose + prune cron |
 | 2 | `deploy.yml` | App: clone repo, `.env` (mode 0600), `docker compose build + up` (10 containers), HTTP health check, backup cron |
 | 3 | `ssl.yml` | TLS: installs certbot, swaps the temporary self-signed cert for the real Let's Encrypt cert, renewal hook + cron |
-| 4 | `monitoring.yml` | Monitoring config: Prometheus scrape targets + alert rules, Grafana datasource/dashboard provisioning |
-| 5 | `jenkins.yml` | CI/CD: Java + Jenkins (native, runs as `ubuntu`), served at `/jenkins/` |
+| 4 | `jenkins.yml` | CI/CD: Java + Jenkins (native, runs as `ubuntu`), served at `/jenkins/` |
 
 ```bash
 # 1. Install Ansible + collections
@@ -127,11 +126,10 @@ export SSH_KEY_PATH=~/.ssh/id_ed25519 # overrides inventory default
 ansible all -m ping
 
 # 4. Run the playbooks ONE BY ONE, in this order:
-ansible-playbook playbooks/setup.yml        # 1/5 server prep (packages + Docker)
-ansible-playbook playbooks/deploy.yml       # 2/5 app deploy (clone + compose up)
-ansible-playbook playbooks/ssl.yml          # 3/5 TLS (Let's Encrypt cert + renewal)
-ansible-playbook playbooks/monitoring.yml   # 4/5 monitoring config
-ansible-playbook playbooks/jenkins.yml      # 5/5 Jenkins
+ansible-playbook playbooks/setup.yml        # 1/4 server prep (packages + Docker)
+ansible-playbook playbooks/deploy.yml       # 2/4 app deploy (clone + compose up)
+ansible-playbook playbooks/ssl.yml          # 3/4 TLS (Let's Encrypt cert + renewal)
+ansible-playbook playbooks/jenkins.yml      # 4/4 Jenkins
 ```
 
 The full sequence does the whole server + app deploy:
@@ -139,7 +137,7 @@ The full sequence does the whole server + app deploy:
 - generates `.env` (mode 0600)
 - brings up the 10-container Docker Compose stack
 - issues the Let's Encrypt certificate + renewal hooks
-- renders the Prometheus/Grafana configs
+- starts the monitoring stack (its configs come from the repo's committed `monitoring/` files)
 - waits for HTTP health on port 80 and prints container status
 
 **Secrets (committed in plaintext, by choice):**
@@ -156,7 +154,6 @@ Runtime secret values live in `ansible/inventory/group_vars/all/main.yml` (`jwt_
 ansible-playbook playbooks/setup.yml                     # server prep only (packages + Docker)
 ansible-playbook playbooks/deploy.yml                    # app update only (git pull + rebuild)
 ansible-playbook playbooks/ssl.yml                       # TLS only (re-issue cert / fix renewal)
-ansible-playbook playbooks/monitoring.yml                # monitoring config only
 ansible-playbook playbooks/jenkins.yml                   # Jenkins only
 ansible-playbook playbooks/site.yml --tags "docker,app"  # all-in-one, subset of roles
 ```
@@ -334,11 +331,10 @@ export EIP=$(terraform output -raw public_ip)
 cd ../ansible
 export SERVER_IP=$EIP SSH_KEY_PATH=~/.ssh/id_ed25519
 ansible all -m ping
-ansible-playbook playbooks/setup.yml        # 1/5 server prep
-ansible-playbook playbooks/deploy.yml       # 2/5 app deploy
-ansible-playbook playbooks/ssl.yml          # 3/5 TLS
-ansible-playbook playbooks/monitoring.yml   # 4/5 monitoring
-ansible-playbook playbooks/jenkins.yml      # 5/5 Jenkins
+ansible-playbook playbooks/setup.yml        # 1/4 server prep
+ansible-playbook playbooks/deploy.yml       # 2/4 app deploy
+ansible-playbook playbooks/ssl.yml          # 3/4 TLS
+ansible-playbook playbooks/jenkins.yml      # 4/4 Jenkins
 
 # ── 3. DNS: Cloudflare A record → $EIP (proxied) — manual step ─
 

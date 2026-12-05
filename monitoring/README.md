@@ -135,5 +135,4 @@ Every rule: `expr` (PromQL) + `for` (how long it must stay true) + `severity` (w
 
 1. **Alerts go nowhere** — Alertmanager receivers are empty placeholders. Add a webhook/Slack/email receiver to actually get notified.
 2. **`manar-app-backend` leftovers** — the scrape job and its dashboard reference a service that isn't deployed; Prometheus will show it permanently DOWN and the dashboard stays empty. Remove both, or deploy the service.
-3. **Config changes need container restarts** — everything is mounted read-only at start (commands in the table above).
-4. **Ansible overlap** — `ansible/roles/monitoring/` renders a similar prometheus/alerts config to the same paths. The repo files in this folder are what the live compose mounts; if you adopt Ansible fully, keep one source of truth.
+3. **Config changes need container restarts** — everything is mounted read-only at start (commands in the table above). Since `deploy.yml` recreates all containers, committed config changes also take effect on the next deploy.

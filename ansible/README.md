@@ -27,8 +27,7 @@ Automated server configuration and application deployment using Ansible — from
 │  3. app       — clone repo, .env,           │
 │                 docker compose up, backups  │
 │  4. ssl       — certbot + renewal hooks     │
-│  5. monitoring— Prometheus/Grafana config   │
-│  6. jenkins   — CI/CD server on this VM,    │
+│  5. jenkins   — CI/CD server on this VM,    │
 │                 served at /jenkins/         │
 └─────────────────────────────────────────────┘
 ```
@@ -49,15 +48,14 @@ ansible/
 │   └── group_vars/
 │       └── main.yml                  # ALL variables (secrets in plaintext):
 │                                   #   app name/paths, domain, Docker, SSL,
-│                                   #   monitoring, jwt_secret, grafana password,
+│                                   #   jwt_secret, grafana password,
 │                                   #   SMTP, firewall ports, timezone, packages
 │
 ├── playbooks/
-│   ├── site.yml                    # OPTIONAL: all five concerns in one command
+│   ├── site.yml                    # OPTIONAL: all four concerns in one command
 │   ├── setup.yml                   # Server prep only: common + docker (no app)
 │   ├── deploy.yml                  # App only: git pull + compose build/up + health check
 │   ├── ssl.yml                     # TLS only: Let's Encrypt cert + renewal (after deploy)
-│   ├── monitoring.yml              # Monitoring config only (prometheus.yml, alerts, Grafana)
 │   └── jenkins.yml                 # Jenkins only (native install, runs as app user)
 │
 └── roles/
@@ -82,14 +80,6 @@ ansible/
     ├── ssl/                        # Let's Encrypt certificates
     │   └── tasks/main.yml          #   install certbot, issue cert (standalone), renewal
     │                               #   hook + cron, copy certs, restart web container
-    │
-    ├── monitoring/                 # Prometheus + Grafana configuration
-    │   ├── tasks/main.yml          #   monitoring dirs, prometheus.yml + alerts.yml,
-    │   │                           #   Grafana datasource + dashboard provisioning
-    │   ├── handlers/main.yml       #   restart prometheus container on config change
-    │   └── templates/
-    │       ├── prometheus.yml.j2   #   scrape targets (backend, exporters)
-    │       └── alerts.yml.j2       #   alert rules
     │
     └── jenkins/                    # Jenkins CI/CD server on the same VM
         ├── tasks/main.yml          #   Java 21 + apt repo + jenkins package,
@@ -119,7 +109,6 @@ ansible all -m ping
 ansible-playbook playbooks/setup.yml       # server prep only (packages + Docker)
 ansible-playbook playbooks/deploy.yml      # app update only
 ansible-playbook playbooks/ssl.yml         # TLS only (Let's Encrypt + renewal)
-ansible-playbook playbooks/monitoring.yml  # monitoring config only
 ansible-playbook playbooks/jenkins.yml     # Jenkins only
 ansible-playbook playbooks/site.yml        # optional: all of the above in one command
 ```
@@ -133,15 +122,14 @@ ansible-playbook playbooks/site.yml        # optional: all of the above in one c
 | `setup.yml` | Runs **common + docker only**, then verifies Docker/Compose/UFW. | Prepare a fresh server without deploying the app |
 | `deploy.yml` | App only: `git pull` the latest `main`, `docker compose build + up` (recreate all), waits for HTTP health on port 80, shows container status. | Regular code deployments |
 | `ssl.yml` | TLS only: installs certbot, swaps the self-signed bootstrap for the real Let's Encrypt cert, cert copy, renewal hook + cron. | After deploy.yml on a fresh server; re-run after a DNS fix |
-| `monitoring.yml` | Monitoring config only: renders prometheus.yml + alerts, Grafana datasource/dashboard provisioning, verifies containers. | Changing scrape targets/alert rules; containers themselves come from the compose stack |
 | `jenkins.yml` | Jenkins only: Java + apt repo + Jenkins (native, runs as `ubuntu` with `/jenkins` prefix), waits for the UI. | First Jenkins install or re-aligning a drifted one |
-| `site.yml` | **Optional all-in-one**: runs all five concerns in the order above (common → docker → app → ssl → monitoring → jenkins). Prints target info before and a deployment summary after. | When you prefer one command over five |
+| `site.yml` | **Optional all-in-one**: runs all four concerns in the order above (common → docker → app → ssl → jenkins). Prints target info before and a deployment summary after. | When you prefer one command over four |
 
-Tags available per role: `common`, `docker`, `app`, `ssl`, `monitoring`, `jenkins` — e.g.:
+Tags available per role: `common`, `docker`, `app`, `ssl`, `jenkins` — e.g.:
 
 ```bash
 ansible-playbook playbooks/site.yml --tags "docker,app"   # only those roles
-ansible-playbook playbooks/site.yml --skip-tags "monitoring"
+ansible-playbook playbooks/site.yml --skip-tags "jenkins"
 ```
 
 ---
@@ -177,11 +165,6 @@ ansible-playbook playbooks/site.yml --skip-tags "monitoring"
 - If missing: stops the web container (frees port 80), issues the cert standalone, restarts the container
 - Copies cert + key into `{{ ssl_dir }}` and creates a renewal post-hook that re-copies and restarts nginx
 - Sets a renewal cron (1st & 15th, 04:00)
-
-### `monitoring` — Prometheus + Grafana config
-- Creates the monitoring directory tree
-- Renders `prometheus.yml` (scrape targets: backend, node/nginx/mongodb exporters) and `alerts.yml`
-- Provisions Grafana's Prometheus datasource and dashboard provider automatically
 
 ### `jenkins` — CI/CD server on the same VM
 - Installs **Java 21** + the official Jenkins apt repo + the `jenkins` package

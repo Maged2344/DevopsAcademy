@@ -13,7 +13,7 @@
 #   docker    → docker_users, docker_compose_version
 #   app       → app_name/app_user/app_dir, git_repo/git_branch, ssl_dir
 #   ssl       → ssl_enabled, ssl_email, ssl_dir, domain_name
-#   monitoring→ monitoring_enabled, grafana_* , prometheus_retention
+#   app (env) → grafana_admin_user/password (rendered into the server's .env)
 # ============================================================================
 
 # --- APPLICATION ------------------------------------------------------------
@@ -34,8 +34,7 @@ ssl_enabled: true                            # run the ssl role? (site.yml gate)
 ssl_email: admin@devopsacademy.cloud-stacks.com  # Let's Encrypt account email
 ssl_dir: "{{ app_dir }}/ssl"                 # where certs get copied
 
-# --- MONITORING -------------------------------------------------------------
-monitoring_enabled: true                     # run the monitoring role? (site.yml gate)
+# --- GRAFANA (consumed by the app role's env.j2 → server .env) ---------------
 grafana_admin_user: admin                    # Grafana login
 grafana_admin_password: "devops2026"         # Grafana login password
 prometheus_retention: "30d"                  # how long metrics are kept
