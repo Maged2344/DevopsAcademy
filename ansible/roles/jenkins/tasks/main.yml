@@ -227,5 +227,6 @@
   debug:
     msg: >-
       Jenkins is up at https://{{ domain_name }}{{ jenkins_prefix }}/
-      (initial admin password: /var/lib/jenkins/secrets/initialAdminPassword
-      on the server, readable by {{ app_user }})
+      (login {{ jenkins_admin_user }} — set by init.groovy.d, password in
+      group_vars/all/main.yml). The {{ jenkins_job_name | default('pipeline') }}
+      job is created automatically and polls SCM every minute.

@@ -20,9 +20,11 @@ def jenkins = Jenkins.get()
 def jobName = '{{ jenkins_job_name }}'
 
 // Explicit constructors — `$class:` map coercion works in pipeline scripts
-// but NOT in system Groovy scripts (LinkedHashMap → ClassCastException)
+// but NOT in system Groovy scripts (LinkedHashMap → ClassCastException).
+// UserRemoteConfig in this git plugin version has ONLY the 4-arg ctor
+// (name, refspec, url, credentialsId) — verified with javap on the server.
 def gitScm = new GitSCM(
-    [new UserRemoteConfig('{{ git_repo }}', 'origin')],
+    [new UserRemoteConfig('origin', '', '{{ git_repo }}', '')],
     [new BranchSpec('*/{{ git_branch }}')],
     false,
     [],
