@@ -39,3 +39,7 @@ playwright-report/
 tfplan
 crash.log
 crash.*.log
+
+# Ansible run logs (ansible.cfg log_path)
+ansible/ansible.log
+*.log

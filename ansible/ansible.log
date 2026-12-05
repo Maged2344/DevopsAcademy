@@ -1,4 +1,0 @@
-2026-12-05 04:44:08,018 p=2454286 u=maged n=ansible | playbook: playbooks/site.yml
-2026-12-05 04:44:08,424 p=2454293 u=maged n=ansible | playbook: playbooks/setup.yml
-2026-12-05 04:44:08,780 p=2454298 u=maged n=ansible | playbook: playbooks/deploy.yml
-2026-12-05 04:44:09,150 p=2454304 u=maged n=ansible | playbook: playbooks/rollback.yml
