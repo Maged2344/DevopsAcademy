@@ -1,18 +1,40 @@
-global:
-  resolve_timeout: 5m
+# ============================================================================
+# Alertmanager Configuration — DevOps Academy
+#
+# WHAT ALERTMANAGER DOES:
+#   Prometheus sends FIRED alerts here (:9093). Alertmanager then deduplicates,
+#   groups, routes, and (would) notify. It does NOT evaluate anything — it only
+#   handles alerts that Prometheus already decided to fire.
+#
+# Mounted by docker-compose.yml at: /etc/alertmanager/alertmanager.yml (read-only)
+# Config changes require: docker restart devopsacademy-alertmanager
+# UI: http://3.140.157.247:9093 (internal only — AWS SG blocks it)
+# Full documentation: monitoring/README.md
+# ============================================================================
 
+global:
+  resolve_timeout: 5m       # auto-mark an alert resolved after 5m of silence
+
+# ROUTING TREE — how incoming alerts are grouped and which receiver gets them
 route:
+  # Group alerts with the same alertname + severity into ONE notification
   group_by: ['alertname', 'severity']
-  group_wait: 30s
-  group_interval: 5m
-  repeat_interval: 4h
-  receiver: 'default'
+  group_wait: 30s           # wait 30s to batch related alerts into one message
+  group_interval: 5m        # new alerts in the same group → new notification
+  repeat_interval: 4h       # re-notify about an unresolved alert every 4h
+  receiver: 'default'       # default route: everything lands here...
+
+  # ...except CRITICAL alerts, which escalate:
   routes:
     - match:
         severity: critical
       receiver: 'critical'
-      repeat_interval: 1h
+      repeat_interval: 1h   # critical alerts re-notify every 1h instead of 4h
 
+# RECEIVERS — where notifications actually go.
+# ⚠️ BOTH ARE EMPTY PLACEHOLDERS: webhook_configs: [] means alerts appear in
+# the Alertmanager UI but NOTHING is sent anywhere. Add a webhook/Slack/email
+# config here to actually get paged (see monitoring/README.md).
 receivers:
   - name: 'default'
     webhook_configs: []
@@ -20,6 +42,9 @@ receivers:
   - name: 'critical'
     webhook_configs: []
 
+# INHIBITION — suppress noise: when a CRITICAL alert fires, matching WARNING
+# alerts for the same alertname + instance are muted (e.g. CriticalCPUUsage
+# silences HighCPUUsage for the same instance — no duplicate noise).
 inhibit_rules:
   - source_match:
       severity: 'critical'

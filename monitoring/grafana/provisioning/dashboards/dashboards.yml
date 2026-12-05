@@ -1,11 +1,30 @@
-apiVersion: 1
+# ============================================================================
+# Grafana Dashboard Provisioning
+#
+# WHAT THIS DOES:
+#   Tells Grafana to auto-load every dashboard JSON file found in
+#   dashboards/json/ on startup — no manual dashboard imports needed.
+#
+#   The 4 dashboards it loads:
+#     vm-system-dashboard.json      → DevOps Academy – VM System Metrics (26 panels)
+#     app-business-dashboard.json   → DevOps Academy – Application & Business (34 panels)
+#     devopsacademy-dashboard.json  → DevOps Academy – Infrastructure & App (11 panels)
+#     manarapp-dashboard.json       → Manar App Dashboard (9 panels, leftover —
+#                                     service not deployed; see README notes)
+#
+# Mounted by docker-compose.yml at: /etc/grafana/provisioning/dashboards/ (read-only)
+# Full documentation: monitoring/README.md
+# ============================================================================
+
+apiVersion: 1    # Grafana provisioning file format version
 
 providers:
   - name: 'DevOps Academy'
-    orgId: 1
-    folder: ''
-    type: file
-    disableDeletion: false
-    editable: true
+    orgId: 1                    # default org
+    folder: ''                  # dashboards land in the General folder
+    type: file                  # load dashboards from disk (not API)
+    disableDeletion: false      # dashboards can be deleted from the UI
+    editable: true              # dashboards can be edited in the UI
     options:
+      # Path INSIDE the container (the whole provisioning dir is mounted there)
       path: /etc/grafana/provisioning/dashboards/json

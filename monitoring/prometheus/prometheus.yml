@@ -1,48 +1,73 @@
-global:
-  scrape_interval: 15s
-  evaluation_interval: 15s
+# ============================================================================
+# Prometheus Configuration — DevOps Academy
+#
+# HOW PROMETHEUS WORKS:
+#   Prometheus PULLS metrics from targets on a schedule (scrape_interval).
+#   Every 15s it hits each target's /metrics endpoint and stores the values.
+#   Every 15s it also evaluates the alert rules in alerts.yml (rule_files);
+#   fired alerts are pushed to Alertmanager (alerting: section).
+#
+# Target names (backend, node-exporter, ...) are Docker Compose service
+# names — Prometheus runs on the same compose network and resolves them
+# via Docker's internal DNS.
+#
+# Mounted by docker-compose.yml at: /etc/prometheus/prometheus.yml (read-only)
+# Config changes require: docker restart devopsacademy-prometheus
+# Full documentation: monitoring/README.md
+# ============================================================================
 
+global:
+  scrape_interval: 15s      # how often to collect metrics from each target
+  evaluation_interval: 15s  # how often to evaluate alert rules
+
+# ALERTING — where fired alerts are sent: the alertmanager container
 alerting:
   alertmanagers:
     - static_configs:
         - targets: ['alertmanager:9093']
 
+# ALERT RULES — evaluated every 15s (relative path, mounted alongside this file)
 rule_files:
   - 'alerts.yml'
 
+# ============================================================================
+# SCRAPE TARGETS — the 7 jobs Prometheus collects from
+# ============================================================================
 scrape_configs:
-  # Prometheus self-monitoring
+  # Prometheus monitors itself (up metric, internal health)
   - job_name: 'prometheus'
     static_configs:
       - targets: ['localhost:9090']
 
-  # Node Exporter - VM metrics (CPU, RAM, Disk, Network)
+  # Node Exporter — VM/host metrics (CPU, RAM, Disk, Network, load, systemd)
   - job_name: 'node-exporter'
     static_configs:
       - targets: ['node-exporter:9100']
 
-  # Backend application metrics
+  # Backend application metrics — the Node.js API's custom /metrics endpoint
+  # (request rate, latency histogram, errors, enrollments/visits counters)
   - job_name: 'backend'
     static_configs:
       - targets: ['backend:3000']
     metrics_path: '/metrics'
 
-  # Nginx metrics (via stub_status)
+  # Nginx metrics via stub_status (collected by the nginx-exporter container)
   - job_name: 'nginx'
     static_configs:
       - targets: ['nginx-exporter:9113']
 
-  # MongoDB metrics
+  # MongoDB metrics (connections, operations, replication)
   - job_name: 'mongodb'
     static_configs:
       - targets: ['mongodb-exporter:9216']
 
-  # Container metrics (cAdvisor)
+  # Container metrics (cAdvisor) — per-container CPU, memory, network, disk
   - job_name: 'cadvisor'
     static_configs:
       - targets: ['cadvisor:8080']
 
-  # Manar App Backend metrics
+  # ⚠️ Manar App Backend — LEFTOVER: this service is not in docker-compose.yml
+  # and not deployed, so this job shows DOWN permanently (see README notes)
   - job_name: 'manar-app-backend'
     static_configs:
       - targets: ['manar-app-backend:3000']

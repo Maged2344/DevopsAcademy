@@ -1,9 +1,20 @@
-apiVersion: 1
+# ============================================================================
+# Grafana Datasource Provisioning
+#
+# WHAT THIS DOES:
+#   Grafana reads this file on startup and AUTO-REGISTERS Prometheus as its
+#   default datasource — no manual "Add data source" clicking needed.
+#
+# Mounted by docker-compose.yml at: /etc/grafana/provisioning/datasources/ (read-only)
+# Full documentation: monitoring/README.md
+# ============================================================================
+
+apiVersion: 1    # Grafana provisioning file format version
 
 datasources:
   - name: Prometheus
     type: prometheus
-    access: proxy
-    url: http://prometheus:9090
-    isDefault: true
-    editable: true
+    access: proxy           # Grafana queries Prometheus server-side (not via browser)
+    url: http://prometheus:9090   # compose network service name
+    isDefault: true         # used by all dashboards without explicit datasource
+    editable: true          # can be modified in the Grafana UI later
