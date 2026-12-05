@@ -128,8 +128,8 @@ Every rule: `expr` (PromQL) + `for` (how long it must stay true) + `severity` (w
 | Service | URL | Reachable from internet? |
 |---------|-----|--------------------------|
 | Grafana | https://devopsacademy.cloud-stacks.com/grafana/ | ✅ Yes (via Cloudflare → nginx proxy) |
-| Prometheus | `http://3.140.157.247:9090` | ❌ No — AWS SG only opens 22/80/443 (SSH tunnel: `ssh -L 9090:localhost:9090 ubuntu@3.140.157.247`) |
-| Alertmanager | `http://3.140.157.247:9093` | ❌ No — same (compose publishes 9093, the SG blocks it) |
+| Prometheus | `http://<EIP>:9090` | ❌ No — AWS SG only opens 22/80/443 (SSH tunnel: `ssh -L 9090:localhost:9090 ubuntu@<EIP>`) |
+| Alertmanager | `http://<EIP>:9093` | ❌ No — same (compose publishes 9093, the SG blocks it) |
 
 ## ⚠️ Known notes
 

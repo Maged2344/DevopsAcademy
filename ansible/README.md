@@ -16,7 +16,8 @@ Automated server configuration and application deployment using Ansible — from
                    │ SSH (key: ~/.ssh/id_ed25519)
                    ▼
 ┌─────────────────────────────────────────────┐
-│   AWS EC2 ubuntu@3.140.157.247              │
+│   AWS EC2 ubuntu@<EIP>                       │
+│   (EIP from `terraform output public_ip`)   │
 │                                             │
 │  Roles run in order:                        │
 │  1. common    — packages, swap, UFW,        │
@@ -41,7 +42,8 @@ ansible/
 ├── requirements.yml                # Galaxy collections needed (community.docker, etc.)
 │
 ├── inventory/
-│   ├── hosts.yml                   # Target servers: production = AWS EC2 3.140.157.247
+│   ├── hosts.yml                   # Target servers: production = AWS EC2 (EIP
+│                                   #   from terraform output, or $SERVER_IP env)
 │   └── group_vars/
 │       └── all.yml                 # ALL variables: app name/paths, domain, Docker,
 │                                   #   SSL, monitoring, firewall ports, timezone,
@@ -96,7 +98,8 @@ cd ansible
 ansible-galaxy install -r requirements.yml
 
 # 2. Point at the AWS server (already the default in inventory/hosts.yml)
-#    production → ubuntu@3.140.157.247 with ~/.ssh/id_ed25519
+#    production → ubuntu@<EIP> with ~/.ssh/id_ed25519
+#    (export SERVER_IP=<EIP> to override — see DEPLOYMENT.md Step 2)
 
 # 3. Test connectivity
 ansible all -m ping

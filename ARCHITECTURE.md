@@ -13,7 +13,7 @@ Technical architecture and system design of DevOps Academy platform.
                          │
             ┌────────────▼────────────┐
             │  AWS EC2 Elastic IP     │
-            │   3.140.157.247:443     │
+            │   <EIP>:443             │
             │   (SSL/TLS Termination) │
             └────────────┬────────────┘
                          │

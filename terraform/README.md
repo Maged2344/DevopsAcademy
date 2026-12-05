@@ -2,7 +2,7 @@
 
 Infrastructure as Code for the DevOps Academy platform on **AWS**. Provisions the full production stack: VPC + security groups, an EC2 instance with Docker pre-installed, Elastic IP, encrypted EBS storage, and automated daily snapshots.
 
-**Current production state:** deployed in `us-east-2`, EC2 `t3.large`, Elastic IP `3.140.157.247`.
+**Current status:** infrastructure **destroyed** (Dec 2026) — redeploy from scratch with the flow in [`DEPLOYMENT.md`](../DEPLOYMENT.md): Terraform → Ansible → DNS. The examples below use the previous production values (`us-east-2`, `t3.large`, EIP `3.140.157.247`) as reference.
 
 ---
 

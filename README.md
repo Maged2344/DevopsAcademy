@@ -114,7 +114,7 @@ For complete setup instructions, see **[DEPLOYMENT.md](./DEPLOYMENT.md#local-dev
 ```
 ┌─────────────────────────────────────────────────────────────────────┐
 │                AWS EC2 (Ubuntu 24.04, us-east-2)                     │
-│                Elastic IP: 3.140.157.247                             │
+│                Elastic IP: <EIP from terraform output>               │
 │                                                                     │
 │  ┌────────────────────────────────────────────────────────────────┐ │
 │  │                    Docker Compose                               │ │
@@ -547,13 +547,13 @@ ansible-playbook playbooks/rollback.yml -e "commit=a889c1c"
 
 ### AWS EC2 (Production)
 
-The production deployment runs on AWS:
+The deployment configuration (currently **destroyed** — redeploy with [DEPLOYMENT.md](./DEPLOYMENT.md); values below are the reference configuration):
 
 | Property | Value |
 |----------|-------|
 | Provider | AWS (us-east-2) |
 | Instance | EC2 t3.large (Ubuntu 24.04 LTS) |
-| Public IP | 3.140.157.247 (Elastic IP) |
+| Public IP | Elastic IP (from `terraform output public_ip`) |
 | User | `ubuntu` |
 | Deploy directory | `/home/ubuntu/devopsacademy/` |
 | SSL certificates | `/etc/letsencrypt/live/devopsacademy.cloud-stacks.com/` |
@@ -582,7 +582,7 @@ See **[DEPLOYMENT.md#monitoring-stack](./DEPLOYMENT.md#monitoring-stack)** for s
 ### DNS
 
 - **Provider:** Cloudflare (proxied, TLS edge termination)
-- **Record:** A `devopsacademy.cloud-stacks.com` → `3.140.157.247`
+- **Record:** A `devopsacademy.cloud-stacks.com` → Elastic IP (update in Cloudflare after each redeploy)
 
 ### SSL/TLS
 

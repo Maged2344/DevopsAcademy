@@ -1,386 +1,303 @@
-# DevOps Academy - Deployment Guide (AWS)
+# DevOps Academy — Complete Deployment Guide (AWS)
 
-Complete guide to deploying, configuring, and operating the DevOps Academy platform on AWS.
+The end-to-end guide to deploy **everything yourself from scratch**: Terraform provisions the infrastructure, Ansible configures the server and deploys the app, then DNS + SSL make it live.
 
-**Live Site:** https://devopsacademy.cloud-stacks.com
+> **Flow:** Terraform (infra) → Ansible (server + app) → DNS (Cloudflare) → Verify → CI/CD (optional)
 
 ---
 
 ## Table of Contents
 
-1. [System Architecture](#system-architecture)
-2. [Current Production Environment](#current-production-environment)
-3. [Prerequisites](#prerequisites)
-4. [Infrastructure Deployment (Terraform)](#infrastructure-deployment-terraform)
-5. [Application Deployment](#application-deployment)
-6. [SSL/TLS Configuration](#ssltls-configuration)
-7. [Monitoring Stack](#monitoring-stack)
-8. [CI/CD Pipeline](#cicd-pipeline)
-9. [Database Management](#database-management)
-10. [Troubleshooting](#troubleshooting)
-11. [Maintenance](#maintenance)
+1. [Prerequisites](#1-prerequisites)
+2. [Step 1 — Terraform: provision the infrastructure](#2-step-1--terraform-provision-the-infrastructure)
+3. [Step 2 — Ansible: configure the server + deploy the app](#3-step-2--ansible-configure-the-server--deploy-the-app)
+4. [Step 3 — DNS: point the domain at the new server](#4-step-3--dns-point-the-domain-at-the-new-server)
+5. [Step 4 — SSL: the certificate](#5-step-4--ssl-the-certificate)
+6. [Step 5 — Verify everything](#6-step-5--verify-everything)
+7. [CI/CD options (optional)](#7-cicd-options-optional)
+8. [Where every secret is stored](#8-where-every-secret-is-stored)
+9. [Teardown](#9-teardown)
 
 ---
 
-## System Architecture
+## 1. Prerequisites
 
-```
-                    ┌──────────────────────────────┐
-                    │   Cloudflare DNS (proxied)   │
-                    │ devopsacademy.cloud-stacks…  │
-                    │  TLS termination at the edge │
-                    └────────────┬─────────────────┘
-                                 │
-                    ┌────────────▼─────────────────┐
-                    │  AWS EC2 (Ubuntu 24.04)      │
-                    │  Elastic IP: 3.140.157.247   │
-                    │  Region: us-east-2           │
-                    └────────────┬─────────────────┘
-                                 │
-      ┌──────────────────────────┼──────────────────────────┐
-      │                          │                          │
-      ▼                          ▼                          ▼
-┌─────────────┐         ┌──────────────┐         ┌──────────────────┐
-│   Nginx     │         │   Backend    │         │     MongoDB      │
-│  :80 → 301  │────────▶│  (Node.js)   │────────▶│    (mongo:7)     │
-│  :443 (TLS) │         │  :3000       │         │    :27017        │
-└─────────────┘         └──────────────┘         └──────────────────┘
-      │                        │
-      │                        └─► Prometheus, Grafana, exporters, cAdvisor
-      │
-      └─► Let's Encrypt certs (certbot, auto-renewed)
-```
+On **your machine**:
 
-**Traffic flow:** Browser → Cloudflare (edge TLS, proxied) → EC2 nginx :443 (Let's Encrypt) → backend :3000 → MongoDB.
+| Tool | Check | Used for |
+|------|-------|----------|
+| AWS CLI v2 | `aws --version` | Terraform's API calls |
+| Terraform ≥ 1.0 | `terraform version` | Infrastructure |
+| Ansible ≥ 2.15 | `ansible --version` | Server configuration |
+| Docker | `docker --version` | (optional) local validation |
+| SSH key pair | `ls ~/.ssh/id_ed25519*` | Instance access |
 
-**Security group:** inbound 22 (SSH), 80 (HTTP), 443 (HTTPS). Monitoring ports (9090, 3001, 8081, 9093) are bound inside the instance but blocked externally by the security group.
+**Credentials & keys to have ready:**
+
+| Item | Where | What it's for |
+|------|-------|---------------|
+| AWS access keys | `aws configure` → `~/.aws/credentials` | Terraform + AWS CLI |
+| SSH private key | `~/.ssh/id_ed25519` (local) | SSH + Ansible |
+| SSH **public** key | `~/.ssh/id_ed25519.pub` | Injected into `terraform.tfvars` → creates the EC2 key pair |
+| Docker Hub token | Docker Hub → Account Settings → Security | CI/CD image pushes |
+| Azure OpenAI key | Azure portal | Chatbot (`/api/chatbot`) |
+| Cloudflare account | dash.cloudflare.com | DNS A record |
+
+> **⚠️ Nothing secret is committed to git.** See [§8 Where every secret is stored](#8-where-every-secret-is-stored) for the full map.
 
 ---
 
-## Current Production Environment
+## 2. Step 1 — Terraform: provision the infrastructure
 
-| Property | Value |
-|----------|-------|
-| Cloud | AWS, region `us-east-2` |
-| Instance | EC2 `t3.large` (2 vCPU, 8 GB RAM) |
-| OS | Ubuntu 24.04 LTS |
-| Public IP | `3.140.157.247` (Elastic IP) |
-| SSH user | `ubuntu` (key `~/.ssh/id_ed25519`) |
-| Deploy directory | `/home/ubuntu/devopsacademy/` |
-| DNS | Cloudflare, A record → `3.140.157.247`, proxied |
-| SSL | Let's Encrypt via certbot (origin) + Cloudflare edge TLS (Full strict) |
-| Certs path | `/etc/letsencrypt/live/devopsacademy.cloud-stacks.com/` |
-| Backups | Daily EBS snapshots (DLM lifecycle policy, 30-day retention) |
-
-### SSH into the server
-
-```bash
-ssh -i ~/.ssh/id_ed25519 ubuntu@3.140.157.247
-```
-
----
-
-## Prerequisites
-
-- **Terraform** >= 1.0 (infrastructure)
-- **AWS CLI** configured (`aws configure`) with an IAM user that can manage EC2, VPC, EBS, IAM
-- **SSH key pair** at `~/.ssh/id_ed25519` (public key is passed to Terraform)
-- **Cloudflare account** for the `cloud-stacks.com` zone (DNS record + proxied TLS)
-
----
-
-## Infrastructure Deployment (Terraform)
-
-All AWS infrastructure is defined in `terraform/`:
+Full details: [`terraform/README.md`](terraform/README.md)
 
 ```bash
 cd terraform
-terraform init
-export TF_VAR_ssh_public_key="$(cat ~/.ssh/id_ed25519.pub)"
-terraform apply
+
+# 1. Configure your values (copy the example)
+cp terraform.tfvars.example terraform.tfvars
 ```
 
-Configuration values live in `terraform.tfvars`:
+Edit `terraform.tfvars` — the values that matter:
 
 ```hcl
-cloud_provider = "aws"
 region         = "us-east-2"
-instance_type  = "large"        # t3.large
-disk_size_gb   = 50
-allowed_ssh_cidr   = ["0.0.0.0/0"]  # consider restricting to your IP
-dns_provider       = "none"         # DNS is managed in Cloudflare
-storage_size_gb    = 100
-enable_backup      = true
+instance_type  = "large"              # t3.large (8GB RAM — runs the whole stack)
+ssh_public_key = "<paste your ~/.ssh/id_ed25519.pub content here>"   # creates the EC2 key pair
+dns_provider   = "none"               # DNS lives in Cloudflare (see Step 3)
 ```
 
-**What gets created (14 resources):**
+> ⚠️ **`ssh_public_key` must stay set.** With it empty, `aws_key_pair` has `count = 0` and the next plan **destroys the key pair**.
 
-| Resource | Purpose |
+```bash
+# 2. Initialize (downloads the AWS provider) + validate
+terraform init
+terraform validate
+
+# 3. Preview + create (14 resources: VPC, subnet, IGW, route table, SG,
+#    EC2 t3.large with Docker pre-installed, Elastic IP, EBS volume,
+#    DLM daily snapshot backups)
+terraform plan
+terraform apply          # type: yes
+
+# 4. Note the outputs — you'll need them in the next steps
+terraform output public_ip            # e.g. 3.14.157.247  ← your NEW Elastic IP
+terraform output ssh_connection_command
+```
+
+**What Terraform created:**
+
+| Resource | Details |
 |----------|---------|
-| VPC + subnet + IGW + route table | Network foundation (10.0.0.0/16) |
-| Security group | Ports 22, 80, 443 inbound; all outbound |
-| EC2 t3.large (Ubuntu 24.04) | Application server, Docker bootstrapped via user_data |
-| SSH key pair | `devops-academy-key` from your public key |
-| Elastic IP | Static public IP |
-| EBS volume (100 GB gp3) | Persistent data volume, attached at `/dev/sdf` |
-| DLM lifecycle policy + IAM role | Daily snapshots, 30-day retention |
+| VPC + subnet + IGW + route table | `10.0.0.0/16`, public subnet `10.0.1.0/24` |
+| Security group | Only ports **22, 80, 443** open |
+| EC2 `t3.large` | Ubuntu 24.04, Docker + Compose pre-installed via cloud-init (`terraform/scripts/user_data.sh`) |
+| Elastic IP | Static public IP (stable across stop/start) |
+| EBS volume 100 GB gp3 | Encrypted, attached as `/dev/sdf`, mounted at `/mnt/data` |
+| DLM backup policy | Daily snapshots at 03:00 UTC, keeps 30 |
 
-**Outputs** after apply: instance ID, public IP, SSH command, VPC/subnet/SG IDs, storage volume ID.
-
-> **Note:** Terraform state is stored locally (`terraform.tfstate`). For team use, configure a remote S3 backend (see `terraform/backend.tf.example`).
+> **Smoke-test before continuing:** `ssh -i ~/.ssh/id_ed25519 ubuntu@<EIP> "docker --version"` — should print a Docker version. If not, wait a minute (cloud-init runs on first boot) and check `/var/log/cloud-init-output.log` on the instance.
 
 ---
 
-## Application Deployment
+## 3. Step 2 — Ansible: configure the server + deploy the app
 
-The app runs as a Docker Compose stack (10 services) on the EC2 instance.
+Full details: [`ansible/README.md`](ansible/README.md)
 
-### First-time deployment
-
-```bash
-# 1. Sync the project to the server
-rsync -az -e "ssh -i ~/.ssh/id_ed25519" \
-  --exclude ".git" --exclude "node_modules" --exclude "tests" --exclude "terraform" \
-  --exclude "ansible" --exclude ".github" --exclude "*.pem" --exclude "*.pdf" \
-  /path/to/DevopsAcademy/ ubuntu@3.140.157.247:~/devopsacademy/
-
-# 2. On the server: build and start everything
-ssh -i ~/.ssh/id_ed25519 ubuntu@3.140.157.247
-cd ~/devopsacademy
-docker compose up -d --build
-```
-
-### Updating an existing deployment
+Ansible runs **5 roles in order** (`playbooks/site.yml`):
+`common` (packages, swap, UFW, fail2ban, sysctl) → `docker` (engine + daemon config + prune cron) → `app` (clone repo, `.env`, compose up, health check, backups) → `ssl` (certbot + renewal) → `monitoring` (Prometheus/Grafana config).
 
 ```bash
-# From your machine — sync changed files, then rebuild on the server
-rsync -az -e "ssh -i ~/.ssh/id_ed25519" \
-  --exclude ".git" --exclude "node_modules" --exclude "terraform" --exclude "*.pem" \
-  ./ ubuntu@3.140.157.247:~/devopsacademy/
+# 1. Install Ansible + collections
+pip install ansible
+cd ansible
+ansible-galaxy install -r requirements.yml
 
-ssh -i ~/.ssh/id_ed25519 ubuntu@3.140.157.247
-cd ~/devopsacademy && docker compose up -d --build
+# 2. Point Ansible at your NEW server — no file edits needed:
+export SERVER_IP=<your-new-EIP>       # overrides inventory default
+export SSH_KEY_PATH=~/.ssh/id_ed25519 # overrides inventory default
+
+# 3. Test connectivity
+ansible all -m ping
+
+# 4. Run the full setup
+ansible-playbook playbooks/site.yml
 ```
 
-> **Note:** The nginx config is baked into the web image at build time — any change to `nginx/nginx.conf` or `docker-compose.yml` requires `docker compose up -d --build web`.
+That single playbook does the whole server + app deploy:
+- clones this repo to `/home/ubuntu/devopsacademy`
+- generates `.env` (mode 0600)
+- brings up the 10-container Docker Compose stack
+- issues the Let's Encrypt certificate + renewal hooks
+- renders the Prometheus/Grafana configs
+- waits for HTTP health on port 80 and prints container status
 
-### Verify the deployment
+**Two knobs before running** (`ansible/inventory/group_vars/all.yml` or extra-vars):
 
 ```bash
-# On the server
-cd ~/devopsacademy && docker compose ps
-curl -s -o /dev/null -w "%{http_code}\n" https://localhost/ -k      # 200
-curl -s http://localhost/api/courses | head -c 200                  # JSON
+# Grafana admin password (default devops2026 — change it)
+ansible-playbook playbooks/site.yml -e "vault_grafana_password=<strong-password>"
 
-# From anywhere
-curl -s -o /dev/null -w "%{http_code}\n" https://devopsacademy.cloud-stacks.com/
-curl -s https://devopsacademy.cloud-stacks.com/api/courses | head -c 200
+# The chatbot key must reach the server's .env — either pre-create it
+# (see note below) or add AZURE_AI_KEY to ansible/roles/app/templates/env.j2
 ```
 
-### Docker services
+> **⚠️ The `.env` / chatbot key:** the `app` role generates `.env` from `roles/app/templates/env.j2`, which does **not** include `AZURE_AI_KEY`. If you want the chatbot working, either add it to the template (`AZURE_AI_KEY={{ azure_ai_key }}` + pass `-e "azure_ai_key=..."`), or manually append it after the deploy:
+> ```bash
+> ssh -i ~/.ssh/id_ed25519 ubuntu@$SERVER_IP \
+>   "echo 'AZURE_AI_KEY=<your-key>' >> ~/devopsacademy/.env && cd ~/devopsacademy && docker compose up -d backend"
+> ```
 
-| Service | Image | Ports | Purpose |
-|---------|-------|-------|---------|
-| `web` | built from `frontend/Dockerfile` (nginx:alpine) | 80, 443 | Frontend + reverse proxy + TLS |
-| `backend` | built from `backend/Dockerfile` (node:20-alpine) | 3000 (internal) | REST API |
-| `mongo` | `mongo:7` | 27017 (internal) | Database (volume `mongo_data`) |
-| `prometheus` | `prom/prometheus` | 9090 (internal) | Metrics collection |
-| `grafana` | `grafana/grafana` | 3000 (internal, via `/grafana/`) | Dashboards |
-| `node-exporter` | `prom/node-exporter` | 9100 (internal) | Host metrics |
-| `nginx-exporter` | `nginx/nginx-prometheus-exporter` | — | Nginx metrics |
-| `mongodb-exporter` | `percona/mongodb_exporter` | — | DB metrics |
-| `cadvisor` | `gcr.io/cadvisor/cadvisor` | 8080 (internal) | Container metrics |
-| `alertmanager` | `prom/alertmanager` | 9093 (internal) | Alert routing |
+### Selective runs / day-2 operations
+
+```bash
+ansible-playbook playbooks/deploy.yml                    # app update only (git pull + rebuild)
+ansible-playbook playbooks/rollback.yml -e "commit=abc"  # revert to a commit
+ansible-playbook playbooks/site.yml --tags "docker,app"  # subset of roles
+```
+
+### ⚠️ Known overlaps (fix if adopting Ansible fully)
+
+1. **SSL:** the `ssl` role adds its own renewal cron + hook; the compose stack mounts `/etc/letsencrypt` directly while the role copies certs to `~/devopsacademy/ssl/`. Align one mechanism (details in `ansible/README.md`).
+2. **UFW:** enabling host firewall is defense-in-depth on top of the AWS SG — make sure port 22 stays allowed **before** `ufw enable` or you lock yourself out.
+3. **WSL quirk:** if Ansible warns *"world writable directory … ignoring ansible.cfg"*, run `ANSIBLE_CONFIG=$PWD/ansible.cfg ansible-playbook ...`.
 
 ---
 
-## SSL/TLS Configuration
+## 4. Step 3 — DNS: point the domain at the new server
 
-SSL is end-to-end: **Cloudflare terminates TLS at the edge** (proxied record, zone mode *Full strict*) and **nginx serves TLS on the origin** with a Let's Encrypt certificate.
+The `cloud-stacks.com` zone lives in **Cloudflare** — Terraform does not manage DNS (`dns_provider = "none"`).
 
-### Certificate issuance (one-time, on the server)
+1. Log in to [dash.cloudflare.com](https://dash.cloudflare.com) → zone `cloud-stacks.com` → **DNS**
+2. Update the **A record**: `devopsacademy` → **your new Elastic IP** (from `terraform output public_ip`) — **Proxied** (orange cloud) enabled
+3. Delete the temporary Windows hosts entry if you ever added one (`C:\Windows\System32\drivers\etc\hosts` — the `104.21.x.x devopsacademy…` line) and `ipconfig /flushdns`
 
-```bash
-# Free port 80 temporarily (challenge passes through Cloudflare to origin:80)
-cd ~/devopsacademy && docker compose stop web
-
-sudo certbot certonly --standalone \
-  -d devopsacademy.cloud-stacks.com \
-  --email admin@devopsacademy.cloud-stacks.com \
-  --agree-tos --no-eff-email
-
-# Restart the web container
-cd ~/devopsacademy && docker compose start web
-```
-
-The certificates land in `/etc/letsencrypt/live/devopsacademy.cloud-stacks.com/` and are mounted into the web container via docker-compose:
-
-```yaml
-volumes:
-  - /etc/letsencrypt:/etc/nginx/ssl:ro
-```
-
-### Auto-renewal
-
-Certbot's systemd timer (`certbot.timer`) checks twice daily and renews when <30 days remain. Hooks in the renewal config briefly stop/start the web container so the standalone challenge can bind port 80, and a deploy hook reloads nginx afterwards:
-
-- `/etc/letsencrypt/renewal/devopsacademy.cloud-stacks.com.conf` — `pre_hook` / `post_hook`
-- `/etc/letsencrypt/renewal-hooks/deploy/reload-nginx.sh` — reloads nginx in the container
-
-Test renewal safely:
-
-```bash
-sudo certbot renew --dry-run
-```
+> Every redeploy creates a **new** Elastic IP → repeat this step. (Optional: use `dns_provider = "route53"` + a Route53 zone if you'd rather Terraform manage DNS records.)
 
 ---
 
-## Monitoring Stack
+## 5. Step 4 — SSL: the certificate
 
-Prometheus scrapes the backend (`/metrics`), node-exporter, nginx-exporter, mongodb-exporter, and cAdvisor. Grafana provides dashboards.
+Two options — the flow above (Ansible `ssl` role) does **option A** automatically:
 
+**A. Let Ansible/certbot do it (default):** the `ssl` role stops the web container, issues the cert standalone, restarts it, and installs a renewal post-hook. Verify with:
 ```bash
-# Grafana (via the nginx reverse proxy)
-https://devopsacademy.cloud-stacks.com/grafana/     # default: admin / devops2026 — CHANGE IT
-
-# From the server only
-docker compose exec prometheus wget -qO- localhost:9090/-/healthy
+ssh -i ~/.ssh/id_ed25519 ubuntu@$SERVER_IP "sudo certbot renew --dry-run"
 ```
 
-Change the Grafana admin password:
+**B. Manual (as previously done):**
+```bash
+ssh -i ~/.ssh/id_ed25519 ubuntu@$SERVER_IP
+sudo docker stop devopsacademy-web
+sudo certbot certonly --standalone --non-interactive --agree-tos \
+  --email admin@devopsacademy.cloud-stacks.com -d devopsacademy.cloud-stacks.com
+sudo docker start devopsacademy-web
+```
+
+nginx expects the certs at `/etc/nginx/ssl/live/<domain>/` — provided by the compose mount `/etc/letsencrypt:/etc/nginx/ssl:ro`. Details: [`nginx/README.md`](nginx/README.md).
+
+**Cloudflare mode:** keep the zone **Proxied** + SSL/TLS mode **Full (strict)** — Cloudflare verifies the origin cert end-to-end.
+
+---
+
+## 6. Step 5 — Verify everything
 
 ```bash
-# In ~/devopsacademy/.env on the server
-echo "GRAFANA_PASS=your-strong-password" >> .env
-docker compose up -d grafana
+# From your machine
+curl -s -o /dev/null -w "%{http_code}\n" https://devopsacademy.cloud-stacks.com     # expect 200
+curl -sI https://devopsacademy.cloud-stacks.com | grep -i strict-transport          # security header
+
+# On the server — all 10 containers up
+ssh -i ~/.ssh/id_ed25519 ubuntu@$SERVER_IP "docker ps --format 'table {{.Names}}\t{{.Status}}'"
+
+# Monitoring targets green (expect up; manar-app-backend is a leftover)
+ssh -i ~/.ssh/id_ed25519 ubuntu@$SERVER_IP \
+  "curl -s http://localhost:9090/api/v1/targets | grep -o '\"job\":\"[^\"]*\",\"health\":\"[^\"]*\"'"
+
+# Grafana dashboard (admin / devops2026 by default)
+https://devopsacademy.cloud-stacks.com/grafana/
 ```
 
 ---
 
-## CI/CD Pipeline
+## 7. CI/CD options (optional)
 
-### Jenkins (primary)
-
-`Jenkinsfile` — SCM polling every minute, builds images, pushes to Docker Hub, deploys into `/home/ubuntu/devopsacademy`.
-
-> ⚠️ If a Jenkins server polls this repository, every push to `main` triggers a deployment. Disable the Jenkins job or the VM running it if you don't want automatic deploys.
-
-### GitHub Actions (secondary)
-
-`.github/workflows/deploy.yml` — manual dispatch (`workflow_dispatch`) that builds/pushes images and deploys over SSH. Requires these repository secrets: `DOCKERHUB_USERNAME`, `DOCKERHUB_TOKEN`, `VM_HOST` (the EC2 IP), `VM_SSH_KEY` (private key for user `ubuntu`).
-
-### Manual deployment
-
-See [Application Deployment](#application-deployment) — rsync + `docker compose up -d --build` is all it takes.
+| Path | Trigger | Setup | Doc |
+|------|---------|-------|-----|
+| **Jenkins** | Auto on every push | Jenkins VM (currently a stopped Azure VM) + credential `dockerhub-credentials`; pollSCM every minute | [`Jenkinsfile`](Jenkinsfile) |
+| **GitHub Actions** | Manual button | Repo → Settings → Secrets → Actions: `DOCKERHUB_USERNAME`, `DOCKERHUB_TOKEN`, `VM_HOST` (the EIP), `VM_SSH_KEY` (private key content) | [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) |
+| **Ansible** | Manual, on demand | `ansible-playbook playbooks/deploy.yml` with `SERVER_IP` env | [`ansible/README.md`](ansible/README.md) |
 
 ---
 
-## Database Management
+## 8. Where every secret is stored
 
+**Nothing secret is committed to git** — all files below are gitignored (or live outside the repo entirely).
+
+| Secret | Stored where | Used by | Notes |
+|--------|--------------|---------|-------|
+| AWS access keys | `~/.aws/credentials` (local) or env vars | Terraform, AWS CLI | Create via IAM console; rotate regularly |
+| SSH private key | `~/.ssh/id_ed25519` (local) | SSH, Ansible | Never leaves your machine |
+| SSH public key | `terraform/terraform.tfvars` (gitignored) | Terraform → EC2 key pair | ⚠️ keep it set or the key pair gets destroyed |
+| Docker Hub username/token | **Jenkins**: credential `dockerhub-credentials` · **GitHub**: secrets `DOCKERHUB_USERNAME`/`DOCKERHUB_TOKEN` | CI/CD pushes | Create token in Docker Hub → Security |
+| Azure OpenAI key (chatbot) | **Local**: `.env` (repo root, gitignored) · **Server**: `/home/ubuntu/devopsacademy/.env` | `backend` container via `${AZURE_AI_KEY}` | Keep both copies in sync |
+| Grafana admin | `.env` (`GRAFANA_USER`/`GRAFANA_PASS`) on the server; defaults `admin`/`devops2026` | Grafana container | ⚠️ change the default |
+| JWT signing secret | ⚠️ **hardcoded in `docker-compose.yml`** (committed) | backend auth | **Recommendation:** move to `.env` (`- JWT_SECRET=${JWT_SECRET:-}`) — it's currently the only secret in git |
+| SMTP credentials | `.env` on the server (`SMTP_USER`/`SMTP_PASS`/`NOTIFY_EMAIL`) | backend email | Optional — enrollment notifications |
+| Ansible variables | `ansible/inventory/group_vars/all.yml` — defaults only; real secrets via `-e` or **Ansible Vault** | ansible roles | `ansible-vault create group_vars/all/vault.yml` |
+| Cloudflare account/DNS | Cloudflare dashboard (no API token in repo) | DNS A record, proxied TLS | |
+| Let's Encrypt certs | On the server: `/etc/letsencrypt/live/<domain>/` | nginx, certbot renewal | Not a secret to store — issued by certbot |
+| Jenkins admin password | On the Jenkins VM (`/var/jenkins_home/secrets/initialAdminPassword`) | Jenkins UI | Jenkins is currently stopped |
+| MongoDB backup | `~/CloudStacks/devopsacademy-mongo-backup-20261205.tar.gz` (local) | restore: `mongorestore` | Taken before the Dec 2025 teardown |
+
+**Restore the DB after a fresh deploy (optional):**
 ```bash
-# Connect to MongoDB
-cd ~/devopsacademy && docker compose exec mongo mongosh
-
-# Common commands
-use devopsacademy
-show collections
-db.enrollments.find()
-db.enrollments.countDocuments()
-
-# Backup (to the instance)
-docker compose exec mongo mongodump --archive > backup-$(date +%F).archive
-
-# Restore
-docker compose exec -T mongo mongorestore --archive < backup-$(date +%F).archive
-```
-
-**Instance-level backups** run automatically: the DLM lifecycle policy snapshots the EBS volumes daily and keeps 30 days. Snapshots appear in the EC2 console under *Snapshots* (tagged `devops-academy-snapshot`).
-
----
-
-## Troubleshooting
-
-### Site returns 521 from Cloudflare
-Cloudflare can't reach the origin on 443. Check that nginx is listening on 443 in the container and the port is published:
-```bash
-docker compose ps web && docker compose logs web --tail 20
-sudo ss -tlnp | grep 443
-curl -k https://localhost/ -o /dev/null -w "%{http_code}\n"   # should be 200
-```
-
-### Changes to nginx.conf not taking effect
-The config is baked into the image — rebuild:
-```bash
-docker compose up -d --build web
-```
-
-### Certificate renewal failed
-Renewal needs port 80. The pre/post hooks stop/start the web container automatically; if a renewal was interrupted, restart it manually:
-```bash
-cd ~/devopsacademy && docker compose start web
-sudo certbot renew
-```
-
-### Backend can't reach MongoDB
-```bash
-docker compose logs backend --tail 20
-docker compose ps mongo
-# Nuclear option (deletes data):
-docker compose down -v && docker compose up -d
-```
-
-### Instance unreachable via SSH
-- Security group must allow port 22 from your IP (check `terraform apply` output / AWS console)
-- Ensure your SSH key matches the key pair (`devops-academy-key`)
-
-### Disk space
-```bash
-df -h /
-docker system prune -f          # remove unused images/containers
-docker volume ls                # do NOT prune named volumes (mongo_data etc.)
+scp -i ~/.ssh/id_ed25519 ~/CloudStacks/devopsacademy-mongo-backup-20261205.tar.gz ubuntu@<EIP>:/tmp/
+ssh -i ~/.ssh/id_ed25519 ubuntu@<EIP> \
+  "cd /tmp && tar -xzf mongo-backup-final.tar.gz && \
+   docker cp mongo-backup-final devopsacademy-mongo:/tmp/ && \
+   docker exec devopsacademy-mongo mongorestore --drop /tmp/mongo-backup-final"
 ```
 
 ---
 
-## Maintenance
+## 9. Teardown
 
-```bash
-# Weekly updates (on the server)
-sudo apt update && sudo apt upgrade -y
-
-# Update Docker images
-cd ~/devopsacademy && docker compose pull && docker compose up -d
-
-# Check resource usage
-docker stats --no-stream
-free -h && df -h /
-
-# View logs
-docker compose logs --tail=100 backend
-docker compose logs --tail=100 web
-
-# Health check
-curl -s -o /dev/null -w "site: %{http_code}\n" https://devopsacademy.cloud-stacks.com/
-curl -s -o /dev/null -w "api:  %{http_code}\n" https://devopsacademy.cloud-stacks.com/api/courses
-cd ~/devopsacademy && docker compose ps
-```
-
-### Rebuilding infrastructure
-
-If the instance ever needs replacement:
+Everything Terraform created is destroyed by one command:
 
 ```bash
 cd terraform
-terraform destroy    # ⚠️ deletes everything including EBS volumes
-terraform init
-export TF_VAR_ssh_public_key="$(cat ~/.ssh/id_ed25519.pub)"
-terraform apply
-# Then: redeploy the app (see Application Deployment) and reissue the certificate (see SSL/TLS)
-# Finally: update the Cloudflare A record if the Elastic IP changed
+terraform destroy     # type: yes  → destroys all 14 resources
+```
+
+**What survives a destroy** (clean these up manually if desired):
+- **Cloudflare DNS A record** — update or delete it (it points at the released IP)
+- **The local state/backup files** — `terraform.tfstate*`, the Mongo backup tarball
+- **The Jenkins VM** — a separate Azure VM (currently stopped), not part of Terraform state
+- **Docker Hub images** — `magedmohamed/devopsacademy-web` / `-backend` (harmless leftovers)
+
+---
+
+## Quick reference — the whole flow in one block
+
+```bash
+# ── 1. TERRAFORM: infrastructure ──────────────────────────────
+cd terraform
+terraform init && terraform plan && terraform apply
+export EIP=$(terraform output -raw public_ip)
+
+# ── 2. ANSIBLE: server config + app deploy ────────────────────
+cd ../ansible
+export SERVER_IP=$EIP SSH_KEY_PATH=~/.ssh/id_ed25519
+ansible all -m ping
+ansible-playbook playbooks/site.yml
+
+# ── 3. DNS: Cloudflare A record → $EIP (proxied) — manual step ─
+
+# ── 4. VERIFY ──────────────────────────────────────────────────
+curl -s -o /dev/null -w "%{http_code}\n" https://devopsacademy.cloud-stacks.com   # 200
 ```
 
 ---
 
-**Last Updated:** December 2026
-**Environment:** AWS us-east-2 · EC2 t3.large · Elastic IP 3.140.157.247
-**Maintainer:** DevOps Academy Team
+**Last updated:** December 2026 — rewritten for the terraform → ansible self-deployment flow.
