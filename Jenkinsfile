@@ -50,10 +50,21 @@ pipeline {
         // STAGE 2 — BUILD: build BOTH images exactly as docker-compose.yml
         // defines them (web from repo root + frontend/Dockerfile, backend
         // from ./backend). Uses cache — fast on unchanged layers.
+        //
+        // NOTE: compose interpolates env BEFORE parsing services, so the
+        // fail-fast guards (JWT_SECRET/GRAFANA_PASS with :?) abort `build`
+        // too — even though NO secrets are used at image build time (runtime
+        // env comes from the deploy dir's real .env, and this workspace is a
+        // bare git clone with no .env). A throwaway env file satisfies
+        // interpolation for this stage only; it never reaches a container.
         // --------------------------------------------------------------
         stage('Build Docker Image') {
             steps {
-                sh 'docker compose build'
+                sh '''
+                    printf 'JWT_SECRET=ci-build-placeholder\\nGRAFANA_PASS=ci-build-placeholder\\n' > .env.build
+                    docker compose --env-file .env.build build
+                    rm -f .env.build
+                '''
             }
         }
 
