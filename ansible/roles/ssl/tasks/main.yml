@@ -78,6 +78,16 @@
         state: absent
 
   rescue:
+    # The block above DELETED the live directory (it held only the bootstrap),
+    # and a failed certbot never recreates it — so recreate it before
+    # generating the bootstrap cert, or openssl fails with "No such file or
+    # directory" and nginx is left with no certificate at all.
+    - name: Create Let's Encrypt live directory
+      file:
+        path: "/etc/letsencrypt/live/{{ domain_name }}"
+        state: directory
+        mode: '0755'
+
     - name: Regenerate the self-signed bootstrap certificate
       command: >
         openssl req -x509 -newkey rsa:2048 -sha256 -nodes -days 30
@@ -86,13 +96,21 @@
         -subj "/CN={{ domain_name }}"
         -addext "subjectAltName=DNS:{{ domain_name }}"
 
+    - name: Re-mark the certificate as a self-signed bootstrap
+      file:
+        path: /etc/letsencrypt/.bootstrap-selfsigned
+        state: touch
+        mode: '0644'
+
     - name: Explain why the real certificate could not be issued
       debug:
         msg: >-
-          certbot could not issue the real certificate — the most common cause
-          is DNS for {{ domain_name }} not pointing at this server yet. The
-          stack is running with a temporary self-signed certificate. Update
-          the DNS A record, then re-run the playbook to get the real one.
+          certbot could not issue the real certificate — the stack is running
+          with a temporary self-signed certificate. Common causes: (1) DNS for
+          {{ domain_name }} not pointing at this server yet, (2) the Let's
+          Encrypt rate limit (max 5 certificates for the same domain per 7
+          days — check the error above for a "retry after" time). Re-run the
+          playbook once the cause is resolved to get the real certificate.
 
   always:
     - name: Start nginx after certificate handling
