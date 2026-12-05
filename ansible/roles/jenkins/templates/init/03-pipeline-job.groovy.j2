@@ -3,35 +3,59 @@
 //
 // Creates (or re-points) the WorkflowJob at the repo's SCM + Jenkinsfile.
 // Runs on every boot — idempotent: the definition is refreshed each time so
-// the job stays in sync with Ansible vars. The pollSCM trigger comes from
-// the Jenkinsfile itself (triggers { pollSCM('* * * * *') }) — no need to
-// configure it here.
+// the job stays in sync with Ansible vars.
+//
+// The job config is applied as canonical config.xml via updateByXml — the
+// same mechanism the UI's "reload config" uses. This deliberately avoids
+// GitSCM/UserRemoteConfig constructor signatures, which shifted across git
+// plugin versions (verified on the live server: 2-arg ctor gone, refspec
+// landed in different arg positions per version, and `$class:` map coercion
+// doesn't work in system Groovy anyway).
+//
+// The pollSCM trigger comes from the Jenkinsfile itself, but that only
+// registers after the FIRST build — so the SCMTrigger is added here too
+// (and re-added, since updateByXml's empty <triggers/> clears it).
 // ============================================================================
 
 import jenkins.model.Jenkins
-import hudson.plugins.git.GitSCM
-import hudson.plugins.git.UserRemoteConfig
-import hudson.plugins.git.BranchSpec
 import hudson.triggers.SCMTrigger
 import org.jenkinsci.plugins.workflow.job.WorkflowJob
-import org.jenkinsci.plugins.workflow.cps.CpsScmFlowDefinition
+import javax.xml.transform.stream.StreamSource
+import java.io.StringReader
 
 def jenkins = Jenkins.get()
 def jobName = '{{ jenkins_job_name }}'
 
-// Explicit constructors — `$class:` map coercion works in pipeline scripts
-// but NOT in system Groovy scripts (LinkedHashMap → ClassCastException).
-// UserRemoteConfig ctor order is (name, url, refspec, credentialsId) —
-// verified on the server (the URL in the refspec slot → jgit RefSpec error).
-def gitScm = new GitSCM(
-    [new UserRemoteConfig('origin', '{{ git_repo }}', '', '')],
-    [new BranchSpec('*/{{ git_branch }}')],
-    false,
-    [],
-    null,
-    null,
-    []
-)
+def configXml = '''<?xml version='1.1' encoding='UTF-8'?>
+<flow-definition>
+  <description>DevOps Academy CI/CD — builds, pushes to Docker Hub and deploys on every push to main (managed by Ansible)</description>
+  <keepDependencies>false</keepDependencies>
+  <properties/>
+  <definition class="org.jenkinsci.plugins.workflow.cps.CpsScmFlowDefinition">
+    <scm class="hudson.plugins.git.GitSCM">
+      <configVersion>2</configVersion>
+      <userRemoteConfigs>
+        <hudson.plugins.git.UserRemoteConfig>
+          <name>origin</name>
+          <refspec></refspec>
+          <url>{{ git_repo }}</url>
+        </hudson.plugins.git.UserRemoteConfig>
+      </userRemoteConfigs>
+      <branches>
+        <hudson.plugins.git.BranchSpec>
+          <name>*/{{ git_branch }}</name>
+        </hudson.plugins.git.BranchSpec>
+      </branches>
+      <doGenerateSubmoduleConfigurations>false</doGenerateSubmoduleConfigurations>
+      <submoduleCfg class="list"/>
+      <extensions/>
+    </scm>
+    <scriptPath>Jenkinsfile</scriptPath>
+    <lightweight>false</lightweight>
+  </definition>
+  <triggers/>
+  <disabled>false</disabled>
+</flow-definition>'''
 
 def job = jenkins.getItem(jobName)
 if (job == null) {
@@ -41,12 +65,9 @@ if (job == null) {
     println "jenkins-init: job '${jobName}' exists — definition refreshed"
 }
 
-job.setDefinition(new CpsScmFlowDefinition(gitScm, 'Jenkinsfile'))
-job.setDescription('DevOps Academy CI/CD — builds, pushes to Docker Hub and deploys on every push to main (managed by Ansible)')
+job.updateByXml(new StreamSource(new StringReader(configXml)))
 
-// SCM polling every minute — the pollSCM directive in the Jenkinsfile only
-// registers after the FIRST build, so create the trigger here too (or a new
-// job would never fire). The pipeline's own trigger matches this schedule.
+// SCM polling every minute (updateByXml cleared triggers — empty <triggers/>)
 if (job.getTrigger(SCMTrigger.class) == null) {
     job.addTrigger(new SCMTrigger('* * * * *'))
     println "jenkins-init: SCM polling (every minute) added to '${jobName}'"
