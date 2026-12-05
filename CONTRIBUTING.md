@@ -61,7 +61,7 @@ cp .env.example .env
 # Edit with your configuration
 
 # Start development environment
-docker-compose up -d
+docker compose up -d
 
 # Run tests
 cd ../tests && npm install
@@ -354,7 +354,7 @@ Fixes #123
 
 ```bash
 # Developers can test locally:
-docker-compose up -d
+docker compose up -d
 
 # Or on staging environment:
 git push origin feature/name
