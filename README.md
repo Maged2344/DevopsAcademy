@@ -179,7 +179,7 @@ DevopsAcademy/
 │   ├── ansible.cfg             # Ansible settings
 │   ├── inventory/              # Server inventory + variables
 │   ├── playbooks/              # site.yml, deploy.yml, rollback.yml
-│   ├── roles/                  # common, docker, app, ssl, monitoring
+│   ├── roles/                  # common, docker, app, ssl, monitoring, jenkins
 │   └── README.md               # Ansible documentation
 │
 ├── tests/                      # E2E test suite (Playwright)

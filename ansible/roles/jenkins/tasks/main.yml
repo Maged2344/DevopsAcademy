@@ -1,0 +1,128 @@
+---
+# ============================================================================
+# JENKINS ROLE — CI/CD server on the same VM (native apt install)
+#
+# WHAT IT DOES (in order):
+#   1. Installs Java 21 (Jenkins LTS requirement)
+#   2. Adds the official Jenkins apt repository (GPG key + source)
+#   3. Installs the jenkins package
+#   4. Configures /etc/default/jenkins:
+#        • JENKINS_USER/GROUP = ubuntu  → runs as the app user, so the
+#          existing Jenkinsfile works AS-IS (docker commands + writes to
+#          {{ app_dir }} need no sudo and no permission fights)
+#        • JENKINS_ARGS adds --prefix=/jenkins → the UI is served under
+#          https://<domain>/jenkins/ by the nginx reverse proxy
+#   5. Chowns the Jenkins home/cache/log dirs to ubuntu
+#   6. Starts + enables the systemd service (handler restarts on config change)
+#   7. Waits for the UI on http://127.0.0.1:8080/jenkins/login
+#
+# ACCESS:
+#   https://<domain>/jenks/… — nginx (web container) proxies /jenkins/ to the
+#   host's port 8080 via host.docker.internal (set in docker-compose.yml).
+#   Port 8080 itself is NOT opened in the AWS security group — the only path
+#   in is through nginx on 443.
+#
+# FIRST LOGIN:
+#   Initial admin password: /var/lib/jenkins/secrets/initialAdminPassword
+#
+# DOCKER ACCESS: the docker role already puts the app user (ubuntu) in the
+#   docker group — since Jenkins runs as ubuntu, pipeline docker commands
+#   just work. Idempotent — safe to re-run.
+# ============================================================================
+
+# 1. JAVA — Jenkins LTS needs Java 17 or 21 (Ubuntu 24.04 ships 21)
+- name: Install Java 21
+  apt:
+    name: openjdk-21-jdk-headless
+    state: present
+
+# 2. JENKINS APT REPO — GPG keyring + source list
+- name: Create keyrings directory
+  file:
+    path: /usr/share/keyrings
+    state: directory
+    mode: '0755'
+
+- name: Add Jenkins GPG key
+  get_url:
+    url: https://pkg.jenkins.io/debian-stable/jenkins.io-2023.key
+    dest: /usr/share/keyrings/jenkins-keyring.asc
+    mode: '0644'
+
+- name: Add Jenkins apt repository
+  copy:
+    dest: /etc/apt/sources.list.d/jenkins.list
+    mode: '0644'
+    content: |
+      deb [signed-by=/usr/share/keyrings/jenkins-keyring.asc] https://pkg.jenkins.io/debian-stable binary/
+
+# 3. INSTALL — jenkins package (+ docker CLI group access comes from the
+#    docker role, which already adds {{ app_user }} to the docker group)
+- name: Install Jenkins
+  apt:
+    name: jenkins
+    state: present
+    update_cache: yes
+
+# 4a. RUN AS THE APP USER — the whole app + deploy dir is owned by
+#     {{ app_user }}, so running Jenkins as it makes the existing
+#     Jenkinsfile (docker compose + file copies into {{ app_dir }}) work
+#     with zero permission fixes. Notifies the restart handler.
+- name: Configure Jenkins to run as the app user
+  lineinfile:
+    path: /etc/default/jenkins
+    regexp: "^{{ item.key }}="
+    line: "{{ item.key }}={{ item.value }}"
+    state: present
+  loop:
+    - { key: "JENKINS_USER",  value: "{{ app_user }}" }
+    - { key: "JENKINS_GROUP", value: "{{ app_user }}" }
+  notify: Restart Jenkins
+
+# 4b. SERVE UNDER /jenkins — must match the nginx location block
+#     (nginx/nginx.conf) so the UI works behind the reverse proxy
+- name: Configure Jenkins prefix and listen address
+  lineinfile:
+    path: /etc/default/jenkins
+    regexp: "^JENKINS_ARGS="
+    line: 'JENKINS_ARGS="--webroot=/var/cache/jenkins/war --httpPort={{ jenkins_http_port }} --prefix={{ jenkins_prefix }}"'
+    state: present
+  notify: Restart Jenkins
+
+# 5. OWNERSHIP — Jenkins home/cache/log must be writable by the app user
+- name: Ensure Jenkins directories are owned by the app user
+  file:
+    path: "{{ item }}"
+    state: directory
+    owner: "{{ app_user }}"
+    group: "{{ app_user }}"
+    recurse: yes
+  loop:
+    - /var/lib/jenkins
+    - /var/cache/jenkins
+    - /var/log/jenkins
+
+# 6. SERVICE — start now and on every boot (config changes trigger the handler)
+- name: Start and enable Jenkins
+  systemd:
+    name: jenkins
+    state: started
+    enabled: yes
+
+# 7. VERIFY — poll until the UI answers on the prefixed path
+- name: Wait for Jenkins UI
+  uri:
+    url: "http://127.0.0.1:{{ jenkins_http_port }}{{ jenkins_prefix }}/login"
+    status_code: [200, 403]
+  register: jenkins_check
+  retries: 30
+  delay: 10
+  until: jenkins_check.status in [200, 403]
+
+# 8. SUMMARY — tell the operator where to log in
+- name: Jenkins ready
+  debug:
+    msg: >-
+      Jenkins is up at https://{{ domain_name }}{{ jenkins_prefix }}/
+      (initial admin password: /var/lib/jenkins/secrets/initialAdminPassword
+      on the server, readable by {{ app_user }})

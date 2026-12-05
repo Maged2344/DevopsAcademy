@@ -1,0 +1,14 @@
+---
+# ============================================================================
+# JENKINS ROLE HANDLERS
+#
+# Restart Jenkins when its configuration changed (user, prefix, args in
+# /etc/default/jenkins). Runs at the end of the play, only if a config file
+# actually changed — so idempotent re-runs don't bounce the service.
+# First start takes ~1-2 minutes (plugin unpacking).
+# ============================================================================
+
+- name: Restart Jenkins
+  systemd:
+    name: jenkins
+    state: restarted

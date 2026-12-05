@@ -35,6 +35,7 @@ Internet → Cloudflare (proxied, Full strict) → AWS EC2 :443 → nginx contai
    ├─ /api/chatbot         → backend:3000  (long timeouts — LLM responses)
    ├─ /api/*               → backend:3000  (no-cache, always fresh data)
    ├─ /grafana/            → grafana:3000  (WebSocket-enabled sub-path proxy)
+   ├─ /jenkins/            → HOST :8080 via host.docker.internal (native Jenkins)
    └─ /nginx_status        → stub_status (scraped by nginx-exporter → Prometheus)
 ```
 
@@ -55,6 +56,7 @@ Internet → Cloudflare (proxied, Full strict) → AWS EC2 :443 → nginx contai
 | `location /api/chatbot` | Proxy to backend with **120s read timeout** (LLM calls are slow) + no-cache |
 | `location /api/` | Proxy to backend — headers forwarded (`X-Real-IP`, `X-Forwarded-*`), no-cache |
 | `location ^~ /grafana/` | Proxy to Grafana with **WebSocket upgrade** headers (live panels) |
+| `location /jenkins/` | Proxy to the **native Jenkins on the host** (`host.docker.internal:8080`, set via compose `extra_hosts`) with WebSocket + 100MB upload limit |
 | `location /` | `try_files $uri $uri/ /index.html` — SPA fallback, no raw 404s |
 | images regex | 1-day browser cache |
 | css/js regex | **no-cache** — visitors always get the latest code after a deploy |

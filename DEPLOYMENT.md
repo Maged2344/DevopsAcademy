@@ -104,8 +104,8 @@ terraform output ssh_connection_command
 
 Full details: [`ansible/README.md`](ansible/README.md)
 
-Ansible runs **5 roles in order** (`playbooks/site.yml`):
-`common` (packages, swap, UFW, fail2ban, sysctl) → `docker` (engine + daemon config + prune cron) → `app` (clone repo, `.env`, compose up, health check, backups) → `ssl` (certbot + renewal) → `monitoring` (Prometheus/Grafana config).
+Ansible runs **6 roles in order** (`playbooks/site.yml`):
+`common` (packages, swap, UFW, fail2ban, sysctl) → `docker` (engine + daemon config + prune cron) → `app` (clone repo, `.env`, compose up, health check, backups) → `ssl` (certbot + renewal) → `monitoring` (Prometheus/Grafana config) → `jenkins` (CI/CD server on this VM, served at `/jenkins/`).
 
 ```bash
 # 1. Install Ansible + collections
@@ -224,9 +224,20 @@ https://devopsacademy.cloud-stacks.com/grafana/
 
 | Path | Trigger | Setup | Doc |
 |------|---------|-------|-----|
-| **Jenkins** | Auto on every push | Jenkins VM (currently a stopped Azure VM) + credential `dockerhub-credentials`; pollSCM every minute | [`Jenkinsfile`](Jenkinsfile) |
+| **Jenkins (same VM)** | Auto on every push | Installed by the Ansible `jenkins` role — UI at **`https://<domain>/jenkins/`**. First login: `sudo cat /var/lib/jenkins/secrets/initialAdminPassword` on the server. Create a pipeline job pointing at this repo's `Jenkinsfile` (credential: `dockerhub-credentials`). | [`Jenkinsfile`](Jenkinsfile) · [`ansible/README.md`](ansible/README.md) |
 | **GitHub Actions** | Manual button | Repo → Settings → Secrets → Actions: `DOCKERHUB_USERNAME`, `DOCKERHUB_TOKEN`, `VM_HOST` (the EIP), `VM_SSH_KEY` (private key content) | [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) |
 | **Ansible** | Manual, on demand | `ansible-playbook playbooks/deploy.yml` with `SERVER_IP` env | [`ansible/README.md`](ansible/README.md) |
+
+### Jenkins first setup (after the Ansible deploy)
+
+1. Open `https://<domain>/jenkins/` → paste the initial admin password:
+   ```bash
+   ssh -i ~/.ssh/id_ed25519 ubuntu@$SERVER_IP "cat /var/lib/jenkins/secrets/initialAdminPassword"
+   ```
+2. Install suggested plugins → create the admin user
+3. Add the Docker Hub credential: Manage Jenkins → Credentials → Add → **ID: `dockerhub-credentials`** (username + token)
+4. Create a **Pipeline** job → Pipeline script from SCM → this repo → it uses the [`Jenkinsfile`](Jenkinsfile)
+5. Every push to `main` auto-deploys (pollSCM every minute)
 
 ---
 
@@ -247,7 +258,7 @@ https://devopsacademy.cloud-stacks.com/grafana/
 | Ansible variables | `ansible/inventory/group_vars/all.yml` — defaults only; real secrets via `-e` or **Ansible Vault** | ansible roles | `ansible-vault create group_vars/all/vault.yml` |
 | Cloudflare account/DNS | Cloudflare dashboard (no API token in repo) | DNS A record, proxied TLS | |
 | Let's Encrypt certs | On the server: `/etc/letsencrypt/live/<domain>/` | nginx, certbot renewal | Not a secret to store — issued by certbot |
-| Jenkins admin password | On the Jenkins VM (`/var/jenkins_home/secrets/initialAdminPassword`) | Jenkins UI | Jenkins is currently stopped |
+| Jenkins admin password | First-run password on the server: `/var/lib/jenkins/secrets/initialAdminPassword` (readable by `ubuntu`); then your own admin user | Jenkins UI at `https://<domain>/jenkins/` | Set up on first login |
 | MongoDB backup | `~/CloudStacks/devopsacademy-mongo-backup-20261205.tar.gz` (local) | restore: `mongorestore` | Taken before the Dec 2025 teardown |
 
 **Restore the DB after a fresh deploy (optional):**
@@ -273,7 +284,7 @@ terraform destroy     # type: yes  → destroys all 14 resources
 **What survives a destroy** (clean these up manually if desired):
 - **Cloudflare DNS A record** — update or delete it (it points at the released IP)
 - **The local state/backup files** — `terraform.tfstate*`, the Mongo backup tarball
-- **The Jenkins VM** — a separate Azure VM (currently stopped), not part of Terraform state
+- **Jenkins** — installed natively on the EC2 VM by the Ansible `jenkins` role, so `terraform destroy` removes it along with the instance (Jenkins state lives in `/var/lib/jenkins` on the VM — no backups unless you copy it)
 - **Docker Hub images** — `magedmohamed/devopsacademy-web` / `-backend` (harmless leftovers)
 
 ---

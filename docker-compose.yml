@@ -42,6 +42,10 @@ services:
       # Host Let's Encrypt certs (renewed by certbot) → visible to nginx.
       # Read-only: nginx never writes here.
       - /etc/letsencrypt:/etc/nginx/ssl:ro
+    extra_hosts:
+      # Lets nginx reach HOST services (the native Jenkins on :8080) —
+      # host.docker.internal resolves to the host's docker bridge gateway.
+      - "host.docker.internal:host-gateway"
     depends_on:
       - backend                       # start after the backend exists
     restart: unless-stopped

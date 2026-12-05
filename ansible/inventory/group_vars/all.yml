@@ -38,6 +38,11 @@ grafana_admin_user: admin                    # Grafana login
 grafana_admin_password: "{{ vault_grafana_password | default('devops2026') }}"  # ⚠️ change / use vault
 prometheus_retention: "30d"                  # how long metrics are kept
 
+# --- JENKINS (same VM, native install, served via nginx /jenkins/) -----------
+jenkins_enabled: true                        # run the jenkins role? (site.yml gate)
+jenkins_http_port: 8080                      # Jenkins listens here on the HOST
+jenkins_prefix: /jenkins                     # must match the nginx location block
+
 # --- FIREWALL (UFW) ---------------------------------------------------------
 # Ports opened on the host. The AWS security group only allows 22/80/443, so
 # 8080/9090/3001 are unreachable from outside — listed here for completeness.

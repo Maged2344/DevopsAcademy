@@ -28,6 +28,8 @@ Automated server configuration and application deployment using Ansible — from
 │                 docker compose up, backups  │
 │  4. ssl       — certbot + renewal hooks     │
 │  5. monitoring— Prometheus/Grafana config   │
+│  6. jenkins   — CI/CD server on this VM,    │
+│                 served at /jenkins/         │
 └─────────────────────────────────────────────┘
 ```
 
@@ -78,13 +80,19 @@ ansible/
     │   └── tasks/main.yml          #   install certbot, issue cert (standalone), renewal
     │                               #   hook + cron, copy certs, restart web container
     │
-    └── monitoring/                 # Prometheus + Grafana configuration
-        ├── tasks/main.yml          #   monitoring dirs, prometheus.yml + alerts.yml,
-        │                           #   Grafana datasource + dashboard provisioning
-        ├── handlers/main.yml       #   restart prometheus container on config change
-        └── templates/
-            ├── prometheus.yml.j2   #   scrape targets (backend, exporters)
-            └── alerts.yml.j2       #   alert rules
+    ├── monitoring/                 # Prometheus + Grafana configuration
+    │   ├── tasks/main.yml          #   monitoring dirs, prometheus.yml + alerts.yml,
+    │   │                           #   Grafana datasource + dashboard provisioning
+    │   ├── handlers/main.yml       #   restart prometheus container on config change
+    │   └── templates/
+    │       ├── prometheus.yml.j2   #   scrape targets (backend, exporters)
+    │       └── alerts.yml.j2       #   alert rules
+    │
+    └── jenkins/                    # Jenkins CI/CD server on the same VM
+        ├── tasks/main.yml          #   Java 21 + apt repo + jenkins package,
+        │                           #   runs as app user, --prefix=/jenkins,
+        │                           #   systemd service, health check
+        └── handlers/main.yml       #   restart jenkins on config change
 ```
 
 ---
@@ -116,12 +124,12 @@ ansible-playbook playbooks/rollback.yml -e "commit=abc1234"
 
 | Playbook | What it does | When to use |
 |----------|--------------|-------------|
-| `site.yml` | Runs **all 5 roles**: common → docker → app → ssl → monitoring. Prints target info before and a deployment summary after. | First-time server provisioning |
+| `site.yml` | Runs **all 6 roles**: common → docker → app → ssl → monitoring → jenkins. Prints target info before and a deployment summary after. | First-time server provisioning |
 | `setup.yml` | Runs **common + docker only**, then verifies Docker/Compose/UFW. | Prepare a fresh server without deploying the app |
 | `deploy.yml` | App only: `git pull` the latest `main`, `docker compose build + up` (recreate all), waits for HTTP health on port 80, shows container status. | Regular code deployments |
 | `rollback.yml` | Stops containers, checks out a specific commit (prompted or `-e "commit=..."`), rebuilds, verifies health. | Bad release — revert fast |
 
-Tags available per role: `common`, `docker`, `app`, `ssl`, `monitoring` — e.g.:
+Tags available per role: `common`, `docker`, `app`, `ssl`, `monitoring`, `jenkins` — e.g.:
 
 ```bash
 ansible-playbook playbooks/site.yml --tags "docker,app"   # only those roles
@@ -167,6 +175,13 @@ ansible-playbook playbooks/site.yml --skip-tags "monitoring"
 - Renders `prometheus.yml` (scrape targets: backend, node/nginx/mongodb exporters) and `alerts.yml`
 - Provisions Grafana's Prometheus datasource and dashboard provider automatically
 
+### `jenkins` — CI/CD server on the same VM
+- Installs **Java 21** + the official Jenkins apt repo + the `jenkins` package
+- Runs Jenkins **as the app user (`ubuntu`)** — so the existing `Jenkinsfile` works as-is (docker commands + writes into `{{ app_dir }}` need no sudo and no permission fixes)
+- Starts it with `--prefix=/jenkins` — the UI is served by nginx at **`https://<domain>/jenkins/`** (nginx proxies to the host's port 8080 via `host.docker.internal`, set in docker-compose's `extra_hosts`)
+- Port 8080 is NOT opened in the AWS SG — the only path in is nginx on 443
+- Waits for the UI and points you at the initial admin password (`/var/lib/jenkins/secrets/initialAdminPassword`)
+
 ---
 
 ## Key variables (`inventory/group_vars/all.yml`)
@@ -179,6 +194,8 @@ ansible-playbook playbooks/site.yml --skip-tags "monitoring"
 | `ssl_enabled` | `true` | Run the ssl role |
 | `ssl_email` | `admin@devopsacademy...` | Let's Encrypt account email |
 | `grafana_admin_password` | `devops2026` (or vault) | Grafana login |
+| `jenkins_enabled` | `true` | Run the jenkins role |
+| `jenkins_http_port` | `8080` | Jenkins on the host (proxied via nginx /jenkins/) |
 | `firewall_allowed_ports` | 22, 80, 443, 8080, 9090, 3001 | UFW rules |
 | `timezone` | `Africa/Cairo` | Server timezone |
 | `swap_size` | `2G` | Swap file size |
