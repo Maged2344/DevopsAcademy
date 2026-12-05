@@ -1,0 +1,46 @@
+---
+# ============================================================================
+# BOOTSTRAP CERT — temporary self-signed certificate (fresh servers)
+#
+# nginx.conf references the TLS certificate and nginx EXITS without it
+# ("cannot load certificate"), but the ssl role — which issues the real
+# Let's Encrypt cert — runs AFTER the app is up. On a fresh server
+# (/etc/letsencrypt empty), generate a temporary self-signed cert so the
+# stack can come up and answer on port 80/443.
+#
+# A marker file (/etc/letsencrypt/.bootstrap-selfsigned) tells the ssl role
+# this cert must be replaced — otherwise it would see "a cert exists" and
+# skip issuance entirely.
+#
+# USED BY:
+#   roles/app/tasks/main.yml  (full deploy)
+#   playbooks/deploy.yml      (app-only deploy on a fresh server)
+# ============================================================================
+
+- name: Check if a certificate exists for the domain
+  stat:
+    path: "/etc/letsencrypt/live/{{ domain_name }}/fullchain.pem"
+  register: live_cert
+
+- name: Create Let's Encrypt live directory
+  file:
+    path: "/etc/letsencrypt/live/{{ domain_name }}"
+    state: directory
+    mode: '0755'
+  when: not live_cert.stat.exists
+
+- name: Generate temporary self-signed bootstrap certificate
+  command: >
+    openssl req -x509 -newkey rsa:2048 -sha256 -nodes -days 30
+    -keyout "/etc/letsencrypt/live/{{ domain_name }}/privkey.pem"
+    -out "/etc/letsencrypt/live/{{ domain_name }}/fullchain.pem"
+    -subj "/CN={{ domain_name }}"
+    -addext "subjectAltName=DNS:{{ domain_name }}"
+  when: not live_cert.stat.exists
+
+- name: Mark the certificate as a self-signed bootstrap
+  file:
+    path: /etc/letsencrypt/.bootstrap-selfsigned
+    state: touch
+    mode: '0644'
+  when: not live_cert.stat.exists

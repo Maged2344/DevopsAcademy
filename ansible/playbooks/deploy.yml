@@ -33,6 +33,14 @@
         force: yes
       become_user: "{{ app_user }}"
 
+    # ---------- 1b. TLS BOOTSTRAP (fresh servers) ----------
+    # nginx exits without a certificate ("cannot load certificate") — on a
+    # fresh server (/etc/letsencrypt empty) generate a temporary self-signed
+    # cert so the stack can come up. The ssl playbook later replaces it with
+    # the real Let's Encrypt certificate.
+    - name: Bootstrap self-signed certificate if none exists
+      include_tasks: "{{ playbook_dir }}/../roles/app/tasks/bootstrap-cert.yml"
+
     # ---------- 2. REBUILD AND RESTART THE STACK ----------
     # build: always      → rebuild images from the new code
     # recreate: always   → replace every container (picks up new images + config)
