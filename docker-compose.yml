@@ -14,7 +14,7 @@
 #   • nginx.conf is BAKED into the web image → changes need:
 #       docker compose up -d --build web
 #   • Secrets come from .env on the same directory (gitignored):
-#       AZURE_AI_KEY, SMTP_*, GRAFANA_*
+#       AI_KEY, SMTP_*, GRAFANA_*
 #   • Named volumes (bottom) persist mongo/prometheus/grafana data across
 #     container recreation.
 #
@@ -52,7 +52,7 @@ services:
 
   # ============================================================================
   # BACKEND — Node.js Express API
-  # Serves /api/* endpoints (auth, enrollments, chatbot via Azure OpenAI).
+  # Serves /api/* endpoints (auth, enrollments, AI chatbot).
   # Metrics at /metrics (scraped by prometheus).
   # ============================================================================
   backend:
@@ -68,9 +68,9 @@ services:
       - SMTP_USER=${SMTP_USER:-}      # from .env (empty default = disabled)
       - SMTP_PASS=${SMTP_PASS:-}
       - NOTIFY_EMAIL=${NOTIFY_EMAIL:-}
-      - AZURE_AI_ENDPOINT=https://maged-4724-resource.services.ai.azure.com/openai/v1  # chatbot LLM
-      - AZURE_AI_KEY=${AZURE_AI_KEY:-}   # from .env — REQUIRED for the chatbot
-      - AZURE_AI_MODEL=gpt-4.1
+      - AI_ENDPOINT=${AI_ENDPOINT:-}     # any OpenAI-compatible endpoint (optional)
+      - AI_KEY=${AI_KEY:-}               # from .env — unset → chatbot uses canned replies
+      - AI_MODEL=${AI_MODEL:-gpt-4.1}
     depends_on:
       - mongo                         # start after mongo exists
     restart: unless-stopped

@@ -1003,12 +1003,23 @@ app.get('/api/admin/visitor-stats', authMiddleware, async (req, res) => {
 });
 
 // ===== AI Chatbot Route =====
+// Any OpenAI-compatible endpoint (OpenAI, Ollama, LM Studio, …) — configure
+// with AI_ENDPOINT / AI_KEY / AI_MODEL. With no AI_KEY set — or if the AI
+// call fails — the route answers with a canned message, so the chatbot works
+// out of the box with zero external services.
 const OpenAI = require('openai');
 
-const aiClient = new OpenAI({
-  baseURL: process.env.AZURE_AI_ENDPOINT || 'https://maged-4724-resource.services.ai.azure.com/openai/v1',
-  apiKey: process.env.AZURE_AI_KEY || ''
-});
+const AI_FALLBACK_REPLY =
+  '👋 The AI assistant is not available right now. We teach Docker, ' +
+  'Kubernetes, Jenkins, Terraform, AWS and more — browse the Courses page ' +
+  'or contact us for details!';
+
+const aiClient = process.env.AI_KEY
+  ? new OpenAI({
+      baseURL: process.env.AI_ENDPOINT || 'https://api.openai.com/v1',
+      apiKey: process.env.AI_KEY
+    })
+  : null;
 
 const CHATBOT_SYSTEM_PROMPT = `You are a helpful assistant for DevOps Academy Egypt — a professional DevOps training academy. You help prospective and current students with questions about:
 - Available courses (Docker, Kubernetes, AWS, CI/CD, Linux, Terraform, Ansible, Jenkins, Prometheus, Grafana, ELK Stack, DevSecOps)
@@ -1039,8 +1050,12 @@ app.post('/api/chatbot', async (req, res) => {
     }
     messages.push({ role: 'user', content: message.trim() });
 
+    if (!aiClient) {
+      return res.json({ reply: AI_FALLBACK_REPLY });
+    }
+
     const response = await aiClient.chat.completions.create({
-      model: process.env.AZURE_AI_MODEL || 'gpt-4.1',
+      model: process.env.AI_MODEL || 'gpt-4.1',
       messages,
       max_tokens: 500,
       temperature: 0.7
@@ -1050,7 +1065,7 @@ app.post('/api/chatbot', async (req, res) => {
     res.json({ reply });
   } catch (err) {
     console.error('Chatbot error:', err.message);
-    res.status(500).json({ error: 'AI service unavailable. Please try again later.' });
+    res.json({ reply: AI_FALLBACK_REPLY }); // graceful degradation — never a raw error
   }
 });
 

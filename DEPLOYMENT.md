@@ -40,7 +40,7 @@ On **your machine**:
 | SSH private key | `~/.ssh/id_ed25519` (local) | SSH + Ansible |
 | SSH **public** key | `~/.ssh/id_ed25519.pub` | Injected into `terraform.tfvars` → creates the EC2 key pair |
 | Docker Hub token | Docker Hub → Account Settings → Security | CI/CD image pushes |
-| Azure OpenAI key | Azure portal | Chatbot (`/api/chatbot`) |
+| AI API key | Your AI provider (any OpenAI-compatible endpoint) | Chatbot (`/api/chatbot`) — optional |
 | Cloudflare account | dash.cloudflare.com | DNS A record |
 
 > **⚠️ Nothing secret is committed to git.** See [§8 Where every secret is stored](#8-where-every-secret-is-stored) for the full map.
@@ -138,14 +138,16 @@ That single playbook does the whole server + app deploy:
 # Grafana admin password (default devops2026 — change it)
 ansible-playbook playbooks/site.yml -e "vault_grafana_password=<strong-password>"
 
-# The chatbot key must reach the server's .env — either pre-create it
-# (see note below) or add AZURE_AI_KEY to ansible/roles/app/templates/env.j2
+# The chatbot works with zero config (canned replies when no AI key is set).
+# For real AI answers, get the key to the server's .env — either pre-create it
+# (see note below) or add AI_ENDPOINT/AI_KEY/AI_MODEL to
+# ansible/roles/app/templates/env.j2
 ```
 
-> **⚠️ The `.env` / chatbot key:** the `app` role generates `.env` from `roles/app/templates/env.j2`, which does **not** include `AZURE_AI_KEY`. If you want the chatbot working, either add it to the template (`AZURE_AI_KEY={{ azure_ai_key }}` + pass `-e "azure_ai_key=..."`), or manually append it after the deploy:
+> **⚠️ The `.env` / chatbot key:** the `app` role generates `.env` from `roles/app/templates/env.j2`, which does **not** include the AI vars. Without them the chatbot answers with canned messages. For real AI answers, either add them to the template (`AI_ENDPOINT={{ ai_endpoint }}`, `AI_KEY={{ ai_key }}`, `AI_MODEL={{ ai_model | default('gpt-4.1') }}` + pass `-e "ai_key=..."`), or manually append them after the deploy:
 > ```bash
 > ssh -i ~/.ssh/id_ed25519 ubuntu@$SERVER_IP \
->   "echo 'AZURE_AI_KEY=<your-key>' >> ~/devopsacademy/.env && cd ~/devopsacademy && docker compose up -d backend"
+>   "echo 'AI_KEY=<your-key>' >> ~/devopsacademy/.env && cd ~/devopsacademy && docker compose up -d backend"
 > ```
 
 ### Selective runs / day-2 operations
@@ -251,7 +253,7 @@ https://devopsacademy.cloud-stacks.com/grafana/
 | SSH private key | `~/.ssh/id_ed25519` (local) | SSH, Ansible | Never leaves your machine |
 | SSH public key | `terraform/terraform.tfvars` (gitignored) | Terraform → EC2 key pair | ⚠️ keep it set or the key pair gets destroyed |
 | Docker Hub username/token | **Jenkins**: credential `dockerhub-credentials` · **GitHub**: secrets `DOCKERHUB_USERNAME`/`DOCKERHUB_TOKEN` | CI/CD pushes | Create token in Docker Hub → Security |
-| Azure OpenAI key (chatbot) | **Local**: `.env` (repo root, gitignored) · **Server**: `/home/ubuntu/devopsacademy/.env` | `backend` container via `${AZURE_AI_KEY}` | Keep both copies in sync |
+| AI API key (chatbot) | **Local**: `.env` (repo root, gitignored) · **Server**: `/home/ubuntu/devopsacademy/.env` | `backend` container via `AI_KEY`/`AI_ENDPOINT` | Optional — without it the chatbot uses canned replies |
 | Grafana admin | `.env` (`GRAFANA_USER`/`GRAFANA_PASS`) on the server; defaults `admin`/`devops2026` | Grafana container | ⚠️ change the default |
 | JWT signing secret | ⚠️ **hardcoded in `docker-compose.yml`** (committed) | backend auth | **Recommendation:** move to `.env` (`- JWT_SECRET=${JWT_SECRET:-}`) — it's currently the only secret in git |
 | SMTP credentials | `.env` on the server (`SMTP_USER`/`SMTP_PASS`/`NOTIFY_EMAIL`) | backend email | Optional — enrollment notifications |

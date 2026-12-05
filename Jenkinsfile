@@ -2,7 +2,8 @@
 // Jenkinsfile — DevOps Academy CI/CD Pipeline
 //
 // WHAT THIS PIPELINE DOES (high level):
-//   Runs on the Jenkins server (currently an Azure VM, stopped) and watches
+//   Runs on the Jenkins server (installed on the EC2 VM by the ansible
+//   jenkins role — see ansible/roles/jenkins) and watches
 //   GitHub. On every push to main it:
 //     1. Clones the repository
 //     2. Builds both production Docker images (web + backend)
