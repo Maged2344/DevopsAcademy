@@ -68,7 +68,7 @@ if (job == null) {
 job.updateByXml(new StreamSource(new StringReader(configXml)))
 
 // SCM polling every minute (updateByXml cleared triggers — empty <triggers/>)
-if (job.getTrigger(SCMTrigger.class) == null) {
+if (job.getSCMTrigger() == null) {
     job.addTrigger(new SCMTrigger('* * * * *'))
     println "jenkins-init: SCM polling (every minute) added to '${jobName}'"
 }
