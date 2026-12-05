@@ -6,12 +6,13 @@
 #   1. Installs Java 21 (Jenkins LTS requirement)
 #   2. Adds the official Jenkins apt repository (GPG key + source)
 #   3. Installs the jenkins package
-#   4. Configures /etc/default/jenkins:
-#        • JENKINS_USER/GROUP = ubuntu  → runs as the app user, so the
-#          existing Jenkinsfile works AS-IS (docker commands + writes to
-#          {{ app_dir }} need no sudo and no permission fights)
-#        • JENKINS_ARGS adds --prefix=/jenkins → the UI is served under
-#          https://<domain>/jenkins/ by the nginx reverse proxy
+#   4. Configures how Jenkins runs:
+#        • systemd drop-in → User/Group = {{ "ubuntu" }} (the unit hardcodes
+#          "jenkins"; /etc/default/jenkins's JENKINS_USER is init.d-only, so
+#          the existing Jenkinsfile works AS-IS — docker commands and writes
+#          to {{ app_dir }} need no sudo and no permission fights)
+#        • JENKINS_ARGS in /etc/default/jenkins adds --prefix=/jenkins → the
+#          UI is served under https://<domain>/jenkins/ by the nginx proxy
 #   5. Chowns the Jenkins home/cache/log dirs to ubuntu
 #   6. Starts + enables the systemd service (handler restarts on config change)
 #   7. Waits for the UI on http://127.0.0.1:8080/jenkins/login
@@ -71,19 +72,37 @@
     update_cache: yes
     lock_timeout: 600
 
-# 4a. RUN AS THE APP USER — the whole app + deploy dir is owned by
-#     {{ app_user }}, so running Jenkins as it makes the existing
-#     Jenkinsfile (docker compose + file copies into {{ app_dir }}) work
-#     with zero permission fixes. Notifies the restart handler.
-- name: Configure Jenkins to run as the app user
-  lineinfile:
-    path: /etc/default/jenkins
-    regexp: "^{{ item.key }}="
-    line: "{{ item.key }}={{ item.value }}"
-    state: present
-  loop:
-    - { key: "JENKINS_USER",  value: "{{ app_user }}" }
-    - { key: "JENKINS_GROUP", value: "{{ app_user }}" }
+# STOP — the package AUTO-STARTS Jenkins with the default config (user
+# jenkins, no prefix). If it keeps running, the ownership changes below break
+# it mid-flight (AccessDeniedException → HTTP 500) and the new config never
+# loads. Stop it before reconfiguring.
+- name: Stop Jenkins before reconfiguring
+  systemd:
+    name: jenkins
+    state: stopped
+  ignore_errors: yes   # may not have started at all yet
+
+# 4a. RUN AS THE APP USER — the systemd unit HARD-CODES User=jenkins
+#     (/etc/default/jenkins's JENKINS_USER is only honored by the legacy
+#     init.d script — systemd ignores it). A drop-in override is the systemd
+#     way to change it. Running as {{ app_user }} means the Jenkinsfile's
+#     docker commands and writes into {{ app_dir }} work with zero extra
+#     permission fixes (the docker role already puts {{ app_user }} in the
+#     docker group).
+- name: Create the systemd drop-in directory
+  file:
+    path: /etc/systemd/system/jenkins.service.d
+    state: directory
+    mode: '0755'
+
+- name: Run Jenkins as the app user (systemd drop-in)
+  copy:
+    dest: /etc/systemd/system/jenkins.service.d/override.conf
+    mode: '0644'
+    content: |
+      [Service]
+      User={{ app_user }}
+      Group={{ app_user }}
   notify: Restart Jenkins
 
 # 4b. SERVE UNDER /jenkins — must match the nginx location block
@@ -109,12 +128,19 @@
     - /var/cache/jenkins
     - /var/log/jenkins
 
-# 6. SERVICE — start now and on every boot (config changes trigger the handler)
+# APPLY NOW — flush the restart handler HERE (before starting), not at play
+# end: if a later task failed first, the new config would never be applied.
+- name: Apply configuration changes now
+  meta: flush_handlers
+
+# 6. SERVICE — start now and on every boot (daemon_reload picks up the
+#    drop-in; config changes trigger the restart handler, flushed earlier)
 - name: Start and enable Jenkins
   systemd:
     name: jenkins
     state: started
     enabled: yes
+    daemon_reload: yes
 
 # 7. VERIFY — poll until the UI answers on the prefixed path
 - name: Wait for Jenkins UI
