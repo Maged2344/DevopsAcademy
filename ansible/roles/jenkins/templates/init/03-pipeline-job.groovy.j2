@@ -10,15 +10,20 @@
 
 import jenkins.model.Jenkins
 import hudson.plugins.git.GitSCM
+import hudson.plugins.git.UserRemoteConfig
+import hudson.plugins.git.BranchSpec
+import hudson.triggers.SCMTrigger
 import org.jenkinsci.plugins.workflow.job.WorkflowJob
 import org.jenkinsci.plugins.workflow.cps.CpsScmFlowDefinition
 
 def jenkins = Jenkins.get()
 def jobName = '{{ jenkins_job_name }}'
 
+// Explicit constructors — `$class:` map coercion works in pipeline scripts
+// but NOT in system Groovy scripts (LinkedHashMap → ClassCastException)
 def gitScm = new GitSCM(
-    [ [ $class: 'UserRemoteConfig', name: 'origin', url: '{{ git_repo }}' ] ],
-    [ [ $class: 'BranchSpec', name: '*/{{ git_branch }}' ] ],
+    [new UserRemoteConfig('{{ git_repo }}', 'origin')],
+    [new BranchSpec('*/{{ git_branch }}')],
     false,
     [],
     null,
@@ -36,4 +41,20 @@ if (job == null) {
 
 job.setDefinition(new CpsScmFlowDefinition(gitScm, 'Jenkinsfile'))
 job.setDescription('DevOps Academy CI/CD — builds, pushes to Docker Hub and deploys on every push to main (managed by Ansible)')
+
+// SCM polling every minute — the pollSCM directive in the Jenkinsfile only
+// registers after the FIRST build, so create the trigger here too (or a new
+// job would never fire). The pipeline's own trigger matches this schedule.
+if (job.getTrigger(SCMTrigger.class) == null) {
+    job.addTrigger(new SCMTrigger('* * * * *'))
+    println "jenkins-init: SCM polling (every minute) added to '${jobName}'"
+}
+
+// Kick the first build so the pipeline executes at least once (only on
+// creation — never re-schedule on re-runs/reboots)
+if (job.getLastBuild() == null) {
+    job.scheduleBuild2(10)
+    println "jenkins-init: first build scheduled for '${jobName}'"
+}
+
 job.save()
