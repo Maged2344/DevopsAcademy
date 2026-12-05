@@ -23,6 +23,9 @@ node_modules/
 # Environment variables
 .env
 
+# Local-only compose override (strips host port bindings on the lab PC)
+docker-compose.override.yml
+
 # OS files
 .DS_Store
 Thumbs.db

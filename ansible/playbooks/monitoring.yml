@@ -40,5 +40,5 @@
           ============================================
           Grafana:     https://{{ domain_name }}/grafana/
                        (login: {{ grafana_admin_user }})
-          Prometheus:  http://{{ ansible_host }}:9090  (internal — AWS SG blocks it)
+          Prometheus:  loopback only — SSH tunnel: ssh -L 9090:localhost:9090 ubuntu@{{ ansible_host }}
           ============================================

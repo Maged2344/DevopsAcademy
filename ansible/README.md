@@ -151,7 +151,7 @@ ansible-playbook playbooks/site.yml --skip-tags "monitoring"
 ### `common` — system preparation & hardening
 - Sets the timezone (`Africa/Cairo`), updates/upgrades apt packages, installs system tools
 - Creates a **2 GB swap file** (only if missing) and persists it in `/etc/fstab`
-- Configures **UFW**: deny incoming / allow outgoing, opens ports 22, 80, 443 (+ 8080, 9090, 3001 for Jenkins/monitoring), enables the firewall
+- Configures **UFW**: deny incoming / allow outgoing, opens ports 22, 80, 443 (+ 8080 for Jenkins), enables the firewall
 - Configures **fail2ban** (SSH jail: 3 retries → 2h ban) with a restart handler
 - **Sysctl tuning**: `vm.swappiness=10`, `somaxconn`, `tcp_max_syn_backlog`, `fs.file-max`
 - Raises **file/process limits** in `/etc/security/limits.d/99-custom.conf`
@@ -203,7 +203,7 @@ ansible-playbook playbooks/site.yml --skip-tags "monitoring"
 | `ssl_email` | `admin@devopsacademy...` | Let's Encrypt account email |
 | `jenkins_enabled` | `true` | Run the jenkins role |
 | `jenkins_http_port` | `8080` | Jenkins on the host (proxied via nginx /jenkins/) |
-| `firewall_allowed_ports` | 22, 80, 443, 8080, 9090, 3001 | UFW rules |
+| `firewall_allowed_ports` | 22, 80, 443, 8080 | UFW rules |
 | `timezone` | `Africa/Cairo` | Server timezone |
 | `swap_size` | `2G` | Swap file size |
 

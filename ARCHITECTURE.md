@@ -650,7 +650,7 @@ services:
    │  (restricted access) │
    │                      │
    │ ├── prometheus       │
-   │ ├── grafana (3001)   │
+   │ ├── grafana (3000)   │
    │ └── exporters        │
    └──────────────────────┘
 ```

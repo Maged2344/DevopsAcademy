@@ -52,14 +52,13 @@ smtp_pass: ""
 
 # --- FIREWALL (UFW) ---------------------------------------------------------
 # Ports opened on the host. The AWS security group only allows 22/80/443, so
-# 8080/9090/3001 are unreachable from outside — listed here for completeness.
+# 8080 is unreachable from outside — listed here for completeness. Monitoring
+# containers bind loopback only (SSH-tunnel access), so no UFW rules for them.
 firewall_allowed_ports:
   - { port: 22, proto: tcp }     # SSH
   - { port: 80, proto: tcp }     # HTTP (nginx + ACME challenges)
   - { port: 443, proto: tcp }    # HTTPS (nginx)
   - { port: 8080, proto: tcp }   # Jenkins
-  - { port: 9090, proto: tcp }   # Prometheus (internal)
-  - { port: 3001, proto: tcp }   # Grafana (internal)
 
 # --- SYSTEM -----------------------------------------------------------------
 timezone: Africa/Cairo                       # server timezone

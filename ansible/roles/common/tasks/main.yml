@@ -7,7 +7,7 @@
 #   2. Updates apt cache + upgrades all packages
 #   3. Installs system utility packages (curl, git, htop, fail2ban, ufw, ...)
 #   4. Creates a 2GB swap file (only if missing) + persists it in /etc/fstab
-#   5. Configures the UFW firewall (deny incoming, allow 22/80/443/8080/9090/3001)
+#   5. Configures the UFW firewall (deny incoming, allow 22/80/443/8080)
 #   6. Configures fail2ban (SSH brute-force protection)
 #   7. Tunes sysctl (swappiness, TCP backlog, file-max)
 #   8. Raises file/process limits

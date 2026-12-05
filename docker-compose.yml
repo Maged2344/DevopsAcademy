@@ -105,7 +105,7 @@ services:
       - '--storage.tsdb.retention.time=30d'
       - '--web.enable-lifecycle'      # allows POST /-/reload for config reloads
     ports:
-      - "9090:9090"                   # internal (AWS SG blocks externally)
+      - "127.0.0.1:9090:9090"         # loopback only — SSH-tunnel access, never exposed
     restart: unless-stopped
 
   # ============================================================================
@@ -126,7 +126,7 @@ services:
       - grafana_data:/var/lib/grafana               # dashboards/users persist
       - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro  # auto-setup
     ports:
-      - "3001:3000"                                 # host 3001 → container 3000 (internal)
+      - "127.0.0.1:3001:3000"                       # loopback only (internal)
     depends_on:
       - prometheus
     restart: unless-stopped
@@ -199,7 +199,7 @@ services:
     devices:
       - /dev/kmsg                     # kernel message log access
     ports:
-      - "8081:8080"                   # host 8081 → container 8080 (internal)
+      - "127.0.0.1:8081:8080"         # loopback only (internal)
     restart: unless-stopped
 
   # ============================================================================
@@ -213,7 +213,7 @@ services:
     volumes:
       - ./monitoring/alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
     ports:
-      - "9093:9093"                   # internal (AWS SG blocks externally)
+      - "127.0.0.1:9093:9093"         # loopback only — SSH-tunnel access, never exposed
     restart: unless-stopped
 
 # ============================================================================
