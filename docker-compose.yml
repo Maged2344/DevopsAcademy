@@ -41,7 +41,7 @@ services:
     volumes:
       # Host Let's Encrypt certs (renewed by certbot) → visible to nginx.
       # Read-only: nginx never writes here.
-      - /etc/letsencrypt:/etc/nginx/ssl:ro
+      - ${TLS_CERT_DIR:-/etc/letsencrypt}:/etc/nginx/ssl:ro  # server: /etc/letsencrypt · local .env: ./certs
     extra_hosts:
       # Lets nginx reach HOST services (the native Jenkins on :8080) —
       # host.docker.internal resolves to the host's docker bridge gateway.
