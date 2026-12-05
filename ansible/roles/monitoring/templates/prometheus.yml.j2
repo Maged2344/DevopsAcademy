@@ -1,32 +1,48 @@
-# Prometheus Configuration
-# Managed by Ansible
+# ============================================================================
+# Prometheus Configuration — rendered by Ansible (monitoring role)
+#
+# HOW PROMETHEUS WORKS:
+#   Prometheus PULLS metrics from targets on a schedule (scrape_interval).
+#   Every 15s it hits each target's /metrics endpoint and stores the values.
+#   Every 15s it also evaluates the alert rules in alerts.yml (rule_files).
+#
+# Target names (backend, node-exporter, ...) are Docker Compose service
+# names — Prometheus runs inside the same compose network, so it resolves
+# them via Docker's internal DNS.
+# ============================================================================
 
 global:
-  scrape_interval: 15s
-  evaluation_interval: 15s
-  scrape_timeout: 10s
+  scrape_interval: 15s      # how often to collect metrics from each target
+  evaluation_interval: 15s  # how often to evaluate alert rules
+  scrape_timeout: 10s       # give up on a target after 10s
 
+# Alert rule files (relative to this file) — the alerts.yml the role deploys
 rule_files:
   - "alerts.yml"
 
 scrape_configs:
+  # Prometheus monitors itself (up metric, internal health)
   - job_name: 'prometheus'
     static_configs:
       - targets: ['localhost:9090']
 
+  # Backend Node.js API — custom app metrics at /metrics (port 3000)
   - job_name: 'backend'
     metrics_path: /metrics
     static_configs:
       - targets: ['backend:3000']
 
+  # Node exporter — host/OS metrics: CPU, RAM, disk, network (port 9100)
   - job_name: 'node-exporter'
     static_configs:
       - targets: ['node-exporter:9100']
 
+  # Nginx exporter — web server connection/request stats (port 9113)
   - job_name: 'nginx-exporter'
     static_configs:
       - targets: ['nginx-exporter:9113']
 
+  # MongoDB exporter — database stats: connections, ops, replication (port 9216)
   - job_name: 'mongodb-exporter'
     static_configs:
       - targets: ['mongodb-exporter:9216']

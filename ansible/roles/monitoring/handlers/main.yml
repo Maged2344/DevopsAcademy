@@ -1,4 +1,13 @@
 ---
+# ============================================================================
+# MONITORING ROLE HANDLERS
+#
+# Restart the Prometheus container when prometheus.yml or alerts.yml changed,
+# so config/alert edits take effect. Runs at the end of the play, only if a
+# config file actually changed. ignore_errors: container may not exist yet
+# (e.g. config written before the first compose up).
+# ============================================================================
+
 - name: Restart Prometheus
   command: docker restart devopsacademy-prometheus
   ignore_errors: yes

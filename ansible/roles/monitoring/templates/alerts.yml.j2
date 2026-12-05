@@ -1,9 +1,21 @@
-# Prometheus Alert Rules
-# Managed by Ansible
+# ============================================================================
+# Prometheus Alert Rules — rendered by Ansible (monitoring role)
+#
+# HOW ALERTING WORKS:
+#   Prometheus evaluates every `expr` every 15s (evaluation_interval).
+#   If an expression is TRUE continuously for `for: <duration>`, the alert
+#   FIRES and is sent to Alertmanager (docker-compose service), which
+#   groups/deduplicates them and routes notifications.
+#
+# Two groups: infrastructure (server health) and application (app health).
+# Severity: warning = look at it soon | critical = act now
+# ============================================================================
 
 groups:
+  # --- INFRASTRUCTURE ALERTS — host-level resources via node-exporter ---
   - name: infrastructure
     rules:
+      # CPU: 100 minus idle% = used%. Fires when >80% for 5 straight minutes
       - alert: HighCPUUsage
         expr: 100 - (avg(rate(node_cpu_seconds_total{mode="idle"}[5m])) * 100) > 80
         for: 5m
@@ -13,6 +25,7 @@ groups:
           summary: "High CPU usage detected"
           description: "CPU usage is above 80% for more than 5 minutes"
 
+      # Memory: used% = (total - available) / total. Fires when >85%
       - alert: HighMemoryUsage
         expr: (1 - (node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes)) * 100 > 85
         for: 5m
@@ -22,6 +35,8 @@ groups:
           summary: "High memory usage detected"
           description: "Memory usage is above 85%"
 
+      # Disk: used% on the root filesystem. Fires when >85% (critical —
+      # a full disk crashes MongoDB and Docker)
       - alert: DiskSpaceLow
         expr: (1 - (node_filesystem_avail_bytes{mountpoint="/"} / node_filesystem_size_bytes{mountpoint="/"})) * 100 > 85
         for: 5m
@@ -31,8 +46,11 @@ groups:
           summary: "Disk space is running low"
           description: "Disk usage is above 85%"
 
+  # --- APPLICATION ALERTS — service availability + performance ---
   - name: application
     rules:
+      # The `up` metric = 1 when a scrape succeeds, 0 when it fails.
+      # Fires 1 minute after the backend stops answering /metrics
       - alert: BackendDown
         expr: up{job="backend"} == 0
         for: 1m
@@ -42,6 +60,7 @@ groups:
           summary: "Backend service is down"
           description: "The backend Node.js service is not responding"
 
+      # Latency: 95th percentile request duration > 2s for 5 minutes
       - alert: HighResponseTime
         expr: histogram_quantile(0.95, rate(http_request_duration_seconds_bucket[5m])) > 2
         for: 5m
@@ -51,6 +70,7 @@ groups:
           summary: "High response time"
           description: "95th percentile response time is above 2 seconds"
 
+      # Fires 1 minute after the MongoDB exporter stops answering
       - alert: MongoDBDown
         expr: up{job="mongodb-exporter"} == 0
         for: 1m

@@ -1,3 +1,16 @@
+# ============================================================================
+# Ansible Galaxy Requirements — collections the roles depend on
+#
+# Install with:  ansible-galaxy install -r requirements.yml
+#
+# What each collection provides (used by the roles):
+#   community.docker   → docker_compose_v2 module (app role: build + up stack)
+#   community.general  → extra core modules (timezone, etc.)
+#   ansible.posix      → sysctl, firewalld, mount modules (common role tuning)
+#
+# Version floors keep behavior stable; newer versions are fine.
+# ============================================================================
+
 ---
 collections:
   - name: community.docker

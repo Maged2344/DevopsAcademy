@@ -1,4 +1,12 @@
 ---
+# ============================================================================
+# DOCKER ROLE HANDLERS
+#
+# Restart Docker when /etc/docker/daemon.json changed (log rotation, storage
+# driver, live-restore). Runs at the end of the play, only if the daemon
+# config actually changed. Containers keep running thanks to live-restore.
+# ============================================================================
+
 - name: Restart Docker
   service:
     name: docker

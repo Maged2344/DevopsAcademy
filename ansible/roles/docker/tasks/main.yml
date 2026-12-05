@@ -1,6 +1,22 @@
 ---
-# Docker role - Install Docker and Docker Compose
+# ============================================================================
+# DOCKER ROLE — Install Docker Engine + Compose
+#
+# WHAT IT DOES (in order):
+#   1. Removes old/distro Docker packages (docker.io, docker-engine, ...)
+#   2. Adds Docker's official apt repository (GPG key + repo entry)
+#   3. Installs docker-ce, CLI, buildx, and the compose plugin
+#      (this is what makes `docker compose` available)
+#   4. Starts/enables the Docker service
+#   5. Adds the app user to the docker group (no sudo for docker commands)
+#   6. Writes /etc/docker/daemon.json: log rotation (10MB × 3 files),
+#      overlay2 storage, live-restore — restarts Docker via handler if changed
+#   7. Creates a weekly cleanup cron (03:00 daily) pruning unused resources
+#
+# Idempotent — safe to re-run.
+# ============================================================================
 
+# 1. CLEAN SLATE — remove distro-packaged Docker that conflicts with docker-ce
 - name: Remove old Docker versions
   apt:
     name:
@@ -11,6 +27,7 @@
       - runc
     state: absent
 
+# 2. DOCKER'S OFFICIAL REPO — prerequisites, GPG key, apt source
 - name: Install Docker prerequisites
   apt:
     name:
@@ -32,6 +49,7 @@
     state: present
     filename: docker
 
+# 3. INSTALL — Docker Engine + CLI + buildx + compose plugin
 - name: Install Docker Engine
   apt:
     name:
@@ -43,12 +61,14 @@
     state: present
     update_cache: yes
 
+# 4. SERVICE — start now and on every boot
 - name: Start and enable Docker
   service:
     name: docker
     state: started
     enabled: yes
 
+# 5. PERMISSIONS — lets the app user run docker without sudo
 - name: Add users to docker group
   user:
     name: "{{ item }}"
@@ -56,6 +76,10 @@
     append: yes
   loop: "{{ docker_users }}"
 
+# 6. DAEMON CONFIG — log rotation stops container logs filling the disk;
+#    live-restore keeps containers running during docker restarts.
+#    Writing the file notifies the "Restart Docker" handler (runs only if
+#    the file changed).
 - name: Configure Docker daemon
   copy:
     dest: /etc/docker/daemon.json
@@ -71,6 +95,9 @@
       }
   notify: Restart Docker
 
+# 7. CLEANUP CRON — daily at 03:00 remove images/containers/networks/volumes
+#    unused for more than 7 days. Named volumes in use (mongo_data etc.) are
+#    never pruned — the filter only matches resources idle for 7+ days.
 - name: Create Docker cleanup cron job
   cron:
     name: "Docker system prune"
@@ -79,6 +106,7 @@
     job: "docker system prune -af --volumes --filter 'until=168h' > /dev/null 2>&1"
     user: root
 
+# 8. VERIFY — report the installed version
 - name: Verify Docker installation
   command: docker --version
   register: docker_version

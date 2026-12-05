@@ -1,6 +1,23 @@
 ---
-# App role - Clone repository and deploy application
+# ============================================================================
+# APP ROLE — Clone the repository and deploy the application
+#
+# WHAT IT DOES (in order):
+#   1. Creates the app directory (/home/ubuntu/devopsacademy)
+#   2. Clones the GitHub repo (main) — force-reset to match the remote
+#   3. Generates .env from templates/env.j2 (Mongo URI, JWT_SECRET, SMTP,
+#      Grafana creds) with 0600 permissions
+#   4. Creates the SSL dir (0700) and data dirs (mongo, prometheus, grafana,
+#      backups)
+#   5. Builds Docker images + starts the compose stack
+#      (community.docker.docker_compose_v2)
+#   6. Shows running containers + waits for HTTP health on port 80
+#   7. Installs a MongoDB backup script + daily cron (02:00, 7-day retention)
+#
+# Idempotent — safe to re-run.
+# ============================================================================
 
+# 1-2. DIRECTORY + CODE — clone as the ubuntu user so files stay app-owned
 - name: Create application directory
   file:
     path: "{{ app_dir }}"
@@ -17,6 +34,9 @@
     force: yes
   become_user: "{{ app_user }}"
 
+# 3. SECRETS — .env with all runtime config (DB URI, JWT, SMTP, Grafana).
+#    Mode 0600: only the app user can read it. Values come from group_vars
+#    or --extra-vars / Ansible Vault.
 - name: Create .env file
   template:
     src: env.j2
@@ -25,6 +45,7 @@
     group: "{{ app_user }}"
     mode: '0600'
 
+# 4. DIRECTORIES — SSL certs (private) + persistent data + backups
 - name: Create SSL directory
   file:
     path: "{{ ssl_dir }}"
@@ -47,6 +68,7 @@
     - "{{ app_dir }}/data/grafana"
     - "{{ app_dir }}/backups"
 
+# 5. DEPLOY — build images then bring the whole stack up
 - name: Build Docker images
   community.docker.docker_compose_v2:
     project_src: "{{ app_dir }}"
@@ -62,6 +84,8 @@
   become_user: "{{ app_user }}"
   register: compose_up
 
+# 6. VERIFY — show container table + poll until nginx answers on port 80
+#    (10 retries × 5s; 301/302 count as healthy since HTTP redirects to HTTPS)
 - name: Display running containers
   command: docker ps --format "table {{'{{'}}.Names{{'}}'}}\t{{'{{'}}.Status{{'}}'}}\t{{'{{'}}.Ports{{'}}'}}"
   register: docker_ps
@@ -80,6 +104,8 @@
   delay: 5
   until: health_check.status in [200, 301, 302]
 
+# 7. BACKUPS — writes a MongoDB dump script and schedules it daily at 02:00.
+#    Keeps the last 7 days of compressed backups in {{ app_dir }}/backups/.
 - name: Create backup script
   copy:
     dest: "{{ app_dir }}/backups/backup.sh"
@@ -105,6 +131,7 @@
       
       echo "Backup completed: backup_${TIMESTAMP}.tar.gz"
 
+#    Cron: runs the script daily at 02:00, logging output to backup.log
 - name: Setup daily backup cron
   cron:
     name: "DevOps Academy daily backup"

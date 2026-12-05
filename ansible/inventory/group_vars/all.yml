@@ -1,45 +1,58 @@
 ---
 # ============================================================================
-# Global Variables
+# Global Variables — defaults for EVERY host and playbook
+#
+# These are the single source of truth for the ansible roles. Override any of
+# them per-run with --extra-vars, or move secrets into Ansible Vault:
+#   ansible-vault create group_vars/all/vault.yml
+#
+# Most are consumed by the roles:
+#   common    → timezone, swap_size, system_packages, firewall_allowed_ports
+#   docker    → docker_users, docker_compose_version
+#   app       → app_name/app_user/app_dir, git_repo/git_branch, ssl_dir
+#   ssl       → ssl_enabled, ssl_email, ssl_dir, domain_name
+#   monitoring→ monitoring_enabled, grafana_* , prometheus_retention
 # ============================================================================
 
-# Application
-app_name: devopsacademy
-app_user: ubuntu
-app_dir: "/home/{{ app_user }}/{{ app_name }}"
-domain_name: devopsacademy.cloud-stacks.com
+# --- APPLICATION ------------------------------------------------------------
+app_name: devopsacademy                      # project + compose name
+app_user: ubuntu                             # OS user that owns the app (EC2 user)
+app_dir: "/home/{{ app_user }}/{{ app_name }}"  # /home/ubuntu/devopsacademy
+domain_name: devopsacademy.cloud-stacks.com  # used by ssl + URL summaries
 git_repo: https://github.com/Maged2344/DevopsAcademy.git
-git_branch: main
+git_branch: main                             # what app/deploy playbooks pull
 
-# Docker
+# --- DOCKER -----------------------------------------------------------------
 docker_compose_version: "2.27.0"
-docker_users:
-  - "{{ app_user }}"
+docker_users:                                # users added to the docker group
+  - "{{ app_user }}"                         # (run docker without sudo)
 
-# SSL
-ssl_enabled: true
-ssl_email: admin@devopsacademy.cloud-stacks.com
-ssl_dir: "{{ app_dir }}/ssl"
+# --- SSL / LET'S ENCRYPT ----------------------------------------------------
+ssl_enabled: true                            # run the ssl role? (site.yml gate)
+ssl_email: admin@devopsacademy.cloud-stacks.com  # Let's Encrypt account email
+ssl_dir: "{{ app_dir }}/ssl"                 # where certs get copied
 
-# Monitoring
-monitoring_enabled: true
-grafana_admin_user: admin
-grafana_admin_password: "{{ vault_grafana_password | default('devops2026') }}"
-prometheus_retention: "30d"
+# --- MONITORING -------------------------------------------------------------
+monitoring_enabled: true                     # run the monitoring role? (site.yml gate)
+grafana_admin_user: admin                    # Grafana login
+grafana_admin_password: "{{ vault_grafana_password | default('devops2026') }}"  # ⚠️ change / use vault
+prometheus_retention: "30d"                  # how long metrics are kept
 
-# Firewall
+# --- FIREWALL (UFW) ---------------------------------------------------------
+# Ports opened on the host. The AWS security group only allows 22/80/443, so
+# 8080/9090/3001 are unreachable from outside — listed here for completeness.
 firewall_allowed_ports:
-  - { port: 22, proto: tcp }
-  - { port: 80, proto: tcp }
-  - { port: 443, proto: tcp }
+  - { port: 22, proto: tcp }     # SSH
+  - { port: 80, proto: tcp }     # HTTP (nginx + ACME challenges)
+  - { port: 443, proto: tcp }    # HTTPS (nginx)
   - { port: 8080, proto: tcp }   # Jenkins
   - { port: 9090, proto: tcp }   # Prometheus (internal)
   - { port: 3001, proto: tcp }   # Grafana (internal)
 
-# System
-timezone: Africa/Cairo
-swap_size: 2G
-system_packages:
+# --- SYSTEM -----------------------------------------------------------------
+timezone: Africa/Cairo                       # server timezone
+swap_size: 2G                                # swap file created by the common role
+system_packages:                             # tools installed by the common role
   - curl
   - wget
   - git
@@ -49,5 +62,5 @@ system_packages:
   - unzip
   - jq
   - tree
-  - fail2ban
-  - ufw
+  - fail2ban                                 # SSH brute-force protection
+  - ufw                                      # host firewall

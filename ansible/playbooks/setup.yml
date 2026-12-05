@@ -1,36 +1,58 @@
----
-# Setup Playbook - Initial server setup only (no app deployment)
-# Usage: ansible-playbook playbooks/setup.yml
+# ============================================================================
+# Setup Playbook — INITIAL SERVER SETUP ONLY (no application)
+#
+# WHAT IT DOES:
+#   Prepares a fresh server WITHOUT deploying the app:
+#     1. common role → system packages, swap file, UFW firewall, fail2ban,
+#        sysctl tuning, file limits, app user
+#     2. docker role → Docker Engine + Compose plugin + daemon.json + prune cron
+#
+#   Then VERIFIES the setup by querying Docker, Compose, and UFW versions.
+#
+# WHEN TO USE:
+#   Bootstrapping a new server before the app is deployed, or preparing a
+#   machine you'll manage manually afterwards.
+#
+# USAGE:
+#   ansible-playbook playbooks/setup.yml
+# ============================================================================
 
+---
 - name: Initial Server Setup
   hosts: webservers
   become: yes
 
+  # ---------- ROLES: system prep + Docker only ----------
   roles:
-    - role: common
+    - role: common           # packages, swap, UFW, fail2ban, sysctl, user
       tags: [common]
 
-    - role: docker
+    - role: docker           # Docker Engine + Compose plugin
       tags: [docker]
 
+  # ---------- POST-TASKS: verify everything installed correctly ----------
   post_tasks:
     - name: Verify setup
       block:
+        # Check Docker is installed and runnable
         - name: Check Docker
           command: docker --version
           register: docker_ver
-          changed_when: false
+          changed_when: false    # read-only check — never marks the host "changed"
 
+        # Check the Compose v2 plugin works
         - name: Check Docker Compose
           command: docker compose version
           register: compose_ver
           changed_when: false
 
+        # Check the firewall came up
         - name: Check UFW status
           command: ufw status
           register: ufw_status
           changed_when: false
 
+        # Summary
         - name: Setup summary
           debug:
             msg: |

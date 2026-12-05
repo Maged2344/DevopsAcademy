@@ -1,4 +1,13 @@
 ---
+# ============================================================================
+# COMMON ROLE HANDLERS
+#
+# Handlers run at the END of a play (or when explicitly flushed), and ONLY if
+# a task that `notify`s them actually changed something. This one restarts
+# fail2ban when its jail config was written — so config changes take effect
+# without restarting on every idempotent re-run.
+# ============================================================================
+
 - name: Restart fail2ban
   service:
     name: fail2ban

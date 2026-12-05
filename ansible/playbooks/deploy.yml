@@ -1,12 +1,30 @@
----
-# Deploy Playbook - Quick application deployment (skip system setup)
-# Usage: ansible-playbook playbooks/deploy.yml
+# ============================================================================
+# Deploy Playbook — QUICK APPLICATION DEPLOYMENT (skips system setup)
+#
+# WHAT IT DOES:
+#   Deploys only the application, assuming the server is already prepared:
+#     1. git pull the latest code from GitHub (main) into the app directory
+#     2. docker compose build + up (recreates ALL containers with new images)
+#     3. Waits until the app answers HTTP on port 80 (up to 10 retries × 5s)
+#     4. Prints the running container table
+#
+# WHEN TO USE:
+#   Every time you push new code and want to deploy it (the same job the
+#   Jenkins pipeline does automatically on push).
+#
+# USAGE:
+#   ansible-playbook playbooks/deploy.yml
+# ============================================================================
 
+---
 - name: Deploy DevOps Academy Application
   hosts: webservers
   become: yes
 
   tasks:
+    # ---------- 1. GET THE LATEST CODE ----------
+    # Force-checkout the branch (discards local changes on the server).
+    # Runs as the ubuntu user so files stay owned by the app user.
     - name: Pull latest code
       git:
         repo: "{{ git_repo }}"
@@ -15,6 +33,10 @@
         force: yes
       become_user: "{{ app_user }}"
 
+    # ---------- 2. REBUILD AND RESTART THE STACK ----------
+    # build: always      → rebuild images from the new code
+    # recreate: always   → replace every container (picks up new images + config)
+    # state: present     → ensure everything is up
     - name: Build and restart containers
       community.docker.docker_compose_v2:
         project_src: "{{ app_dir }}"
@@ -23,6 +45,9 @@
         recreate: always
       become_user: "{{ app_user }}"
 
+    # ---------- 3. HEALTH CHECK ----------
+    # Poll until nginx answers on port 80 (200 = ok, 301/302 = redirect ok).
+    # Fails the playbook if the app doesn't come up in ~50 seconds.
     - name: Wait for application health
       uri:
         url: "http://localhost:80"
@@ -32,6 +57,7 @@
       delay: 5
       until: health_check.status in [200, 301, 302]
 
+    # ---------- 4. SHOW THE RESULT ----------
     - name: Show running containers
       command: docker ps --format "table {{'{{'}}.Names{{'}}'}}\t{{'{{'}}.Status{{'}}'}}"
       register: containers

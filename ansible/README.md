@@ -1,415 +1,194 @@
-# Ansible Configuration Management - DevOps Academy
+# Ansible Configuration Management — DevOps Academy
 
-Automated server configuration and application deployment using Ansible. This handles everything from initial server setup to full application deployment with SSL, monitoring, and automated backups.
+Automated server configuration and application deployment using Ansible — from initial server setup (packages, hardening, Docker) to full application deployment with SSL, monitoring, and automated backups.
 
-## Overview
+> **⚠️ Current status:** Production on AWS is deployed and managed manually (see `DEPLOYMENT.md`). Ansible is maintained as the automation layer — **review the notes below before running it against the live server**, because the live server already has certbot renewal hooks and Docker running.
 
-```
-┌─────────────────────────────────────────────────────────────┐
-│                    Ansible Control Node                       │
-│                   (Your local machine)                        │
-└─────────────────────┬───────────────────────────────────────┘
-                      │ SSH
-                      ▼
-┌─────────────────────────────────────────────────────────────┐
-│                    Target Server                              │
-│                                                              │
-│  ┌──────────┐  ┌──────────┐  ┌───────┐  ┌────────────────┐ │
-│  │  Common   │  │  Docker  │  │  App  │  │   Monitoring   │ │
-│  │  (system) │  │  Engine  │  │Deploy │  │ Prom + Grafana │ │
-│  └──────────┘  └──────────┘  └───────┘  └────────────────┘ │
-│                                                              │
-│  ┌──────────┐  ┌──────────────────────────────────────────┐ │
-│  │   SSL    │  │        Docker Compose (8 services)        │ │
-│  │ LetsEnc  │  │  web, backend, mongo, prometheus,         │ │
-│  └──────────┘  │  grafana, node-exp, nginx-exp, mongo-exp  │ │
-│                └──────────────────────────────────────────┘ │
-└─────────────────────────────────────────────────────────────┘
-```
+---
 
-## Prerequisites
-
-| Tool | Version | Installation |
-|------|---------|-------------|
-| Ansible | >= 2.14 | `pip install ansible` |
-| Python | >= 3.9 | System package manager |
-| SSH Key | - | `ssh-keygen -t rsa -b 4096` |
-
-```bash
-# Install Ansible
-pip install ansible
-
-# Install required collections
-cd ansible
-ansible-galaxy install -r requirements.yml
-
-# Verify
-ansible --version
-```
-
-## Directory Structure
+## How it works
 
 ```
-ansible/
-├── ansible.cfg                 # Ansible configuration
-├── requirements.yml            # Galaxy collection dependencies
-├── inventory/
-│   ├── hosts.yml              # Server inventory
-│   └── group_vars/
-│       └── all.yml            # Global variables
-├── playbooks/
-│   ├── site.yml               # Full infrastructure setup
-│   ├── deploy.yml             # Quick app deployment
-│   ├── rollback.yml           # Rollback to specific commit
-│   └── setup.yml              # Initial server setup only
-└── roles/
-    ├── common/                # System packages, firewall, fail2ban
-    │   ├── tasks/main.yml
-    │   └── handlers/main.yml
-    ├── docker/                # Docker Engine + Compose
-    │   ├── tasks/main.yml
-    │   └── handlers/main.yml
-    ├── app/                   # Clone repo, deploy containers
-    │   ├── tasks/main.yml
-    │   └── templates/env.j2
-    ├── ssl/                   # Let's Encrypt certificates
-    │   └── tasks/main.yml
-    └── monitoring/            # Prometheus + Grafana config
-        ├── tasks/main.yml
-        ├── handlers/main.yml
-        └── templates/
-            ├── prometheus.yml.j2
-            └── alerts.yml.j2
-```
-
-## Quick Start
-
-### 1. Configure Inventory
-
-Edit `inventory/hosts.yml` with your server IP:
-
-```yaml
-all:
-  children:
-    webservers:
-      hosts:
-        production:
-          ansible_host: YOUR_SERVER_IP
-          ansible_user: ubuntu
-          ansible_ssh_private_key_file: ~/.ssh/id_ed25519
-```
-
-Or use environment variables:
-```bash
-export SERVER_IP=3.140.157.247
-export SSH_KEY_PATH=~/.ssh/id_ed25519
-```
-
-### 2. Test Connection
-
-```bash
-cd ansible
-ansible all -m ping
-```
-
-### 3. Run Full Setup
-
-```bash
-# Full infrastructure setup (first time)
-ansible-playbook playbooks/site.yml
-
-# Quick deployment (code changes only)
-ansible-playbook playbooks/deploy.yml
-
-# Setup server only (no app)
-ansible-playbook playbooks/setup.yml
-```
-
-## Playbooks
-
-### `site.yml` - Full Infrastructure Setup
-
-Runs all roles in order: common → docker → app → ssl → monitoring
-
-```bash
-# Full setup
-ansible-playbook playbooks/site.yml
-
-# Skip SSL (for HTTP-only environments)
-ansible-playbook playbooks/site.yml --skip-tags ssl
-
-# Only run specific roles
-ansible-playbook playbooks/site.yml --tags docker,app
-```
-
-### `deploy.yml` - Quick Deployment
-
-Pulls latest code, rebuilds containers, and verifies health. Use for code updates.
-
-```bash
-ansible-playbook playbooks/deploy.yml
-```
-
-### `rollback.yml` - Rollback
-
-Reverts to a specific git commit:
-
-```bash
-ansible-playbook playbooks/rollback.yml -e "commit=a889c1c"
-```
-
-### `setup.yml` - Server Setup Only
-
-Installs system packages, Docker, and configures firewall. No app deployment.
-
-```bash
-ansible-playbook playbooks/setup.yml
-```
-
-## Roles
-
-### `common` - System Configuration
-
-| Task | Description |
-|------|-------------|
-| Set timezone | Configures Africa/Cairo timezone |
-| System packages | Installs curl, git, htop, jq, etc. |
-| Swap | Creates 2GB swap file |
-| UFW Firewall | Allows ports 22, 80, 443, 8080 |
-| fail2ban | SSH brute-force protection (3 attempts, 2hr ban) |
-| Sysctl tuning | Optimizes network/file descriptor limits |
-| System limits | Sets nofile/nproc to 65535 |
-
-### `docker` - Docker Engine
-
-| Task | Description |
-|------|-------------|
-| Install Docker CE | Latest stable from official repo |
-| Docker Compose | Plugin (v2) installed with Docker |
-| Daemon config | JSON logging (10MB max, 3 files), overlay2 |
-| User permissions | Adds app user to docker group |
-| Cleanup cron | Weekly prune of unused images/volumes |
-
-### `app` - Application Deployment
-
-| Task | Description |
-|------|-------------|
-| Clone repository | Pulls from GitHub (main branch) |
-| Environment file | Generates .env from template |
-| Data directories | Creates persistent storage dirs |
-| Docker Compose up | Builds and starts all 8 services |
-| Health check | Verifies HTTP 200 on port 80 |
-| Backup script | Daily MongoDB backup with 7-day retention |
-| Backup cron | Runs at 2:00 AM daily |
-
-### `ssl` - Let's Encrypt
-
-| Task | Description |
-|------|-------------|
-| Install certbot | Certbot + nginx plugin |
-| Obtain certificate | Standalone mode for initial cert |
-| Copy to app dir | Places certs in ssl/ directory |
-| Renewal hook | Auto-copies certs + restarts nginx |
-| Renewal cron | Runs on 1st and 15th of each month |
-
-### `monitoring` - Prometheus & Grafana
-
-| Task | Description |
-|------|-------------|
-| Prometheus config | 15s scrape interval, 5 targets |
-| Alert rules | 6 alerts (CPU, memory, disk, backend, response time, MongoDB) |
-| Grafana datasource | Auto-provisions Prometheus connection |
-| Dashboard provisioning | File-based dashboard loading |
-
-## Configuration Variables
-
-### Core Variables (`inventory/group_vars/all.yml`)
-
-| Variable | Default | Description |
-|----------|---------|-------------|
-| `app_name` | `devopsacademy` | Application name |
-| `app_user` | `ubuntu` | System user for deployment |
-| `domain_name` | `devopsacademy.cloud-stacks.com` | Application domain |
-| `git_repo` | GitHub URL | Source repository |
-| `git_branch` | `main` | Branch to deploy |
-
-### Feature Flags
-
-| Variable | Default | Description |
-|----------|---------|-------------|
-| `ssl_enabled` | `true` | Enable Let's Encrypt SSL |
-| `monitoring_enabled` | `true` | Enable Prometheus/Grafana |
-
-### Security Variables
-
-| Variable | Default | Description |
-|----------|---------|-------------|
-| `grafana_admin_user` | `admin` | Grafana admin username |
-| `grafana_admin_password` | `devops2026` | Grafana admin password |
-| `ssl_email` | `admin@...` | Let's Encrypt email |
-| `swap_size` | `2G` | Swap file size |
-
-### Overriding Variables
-
-```bash
-# Via command line
-ansible-playbook playbooks/site.yml -e "domain_name=myapp.example.com"
-
-# Via extra vars file
-ansible-playbook playbooks/site.yml -e "@custom_vars.yml"
-
-# Via environment
-export SERVER_IP=1.2.3.4
-ansible-playbook playbooks/site.yml
-```
-
-## Using with Terraform
-
-After provisioning infrastructure with Terraform, use Ansible to configure it:
-
-```bash
-# 1. Provision VM with Terraform
-cd terraform
-terraform apply
-SERVER_IP=$(terraform output -raw public_ip)
-
-# 2. Configure with Ansible
-cd ../ansible
-export SERVER_IP
-ansible-playbook playbooks/site.yml
-```
-
-### Dynamic Inventory from Terraform
-
-```bash
-# Get IP from terraform output
-cd ../terraform
-terraform output -raw public_ip > ../ansible/inventory/terraform_ip.txt
-
-# Use in inventory
-# Set ansible_host in hosts.yml to use lookup
-```
-
-## Tags Reference
-
-Run specific parts of the configuration:
-
-```bash
-# Only system setup
-ansible-playbook playbooks/site.yml --tags common
-
-# Only Docker installation
-ansible-playbook playbooks/site.yml --tags docker
-
-# Only deploy application
-ansible-playbook playbooks/site.yml --tags app
-
-# Only SSL certificates
-ansible-playbook playbooks/site.yml --tags ssl
-
-# Only monitoring
-ansible-playbook playbooks/site.yml --tags monitoring
-
-# Multiple tags
-ansible-playbook playbooks/site.yml --tags "docker,app"
-
-# Skip tags
-ansible-playbook playbooks/site.yml --skip-tags "ssl,monitoring"
-```
-
-## Vault (Secrets Management)
-
-For production, encrypt sensitive variables:
-
-```bash
-# Create encrypted vars file
-ansible-vault create inventory/group_vars/vault.yml
-
-# Add secrets
-vault_grafana_password: "super-secret-password"
-vault_jwt_secret: "production-jwt-secret"
-
-# Run with vault
-ansible-playbook playbooks/site.yml --ask-vault-pass
-
-# Or use a password file
-ansible-playbook playbooks/site.yml --vault-password-file ~/.vault_pass
-```
-
-## Troubleshooting
-
-### Connection Issues
-
-```bash
-# Test SSH connectivity
-ansible all -m ping -vvv
-
-# Check SSH key
-ssh -i ~/.ssh/id_rsa ubuntu@YOUR_SERVER_IP
-
-# Verify inventory
-ansible-inventory --list
-```
-
-### Role Failures
-
-```bash
-# Run with verbose output
-ansible-playbook playbooks/site.yml -vvv
-
-# Start from a specific task
-ansible-playbook playbooks/site.yml --start-at-task="Build Docker images"
-
-# Run in check mode (dry run)
-ansible-playbook playbooks/site.yml --check
-```
-
-### Docker Issues
-
-```bash
-# Check containers on target
-ansible all -m shell -a "docker ps -a"
-
-# View container logs
-ansible all -m shell -a "docker logs devopsacademy-backend --tail 50"
-
-# Restart all containers
-ansible all -m shell -a "cd /home/ubuntu/devopsacademy && docker compose restart"
-```
-
-## CI/CD Integration
-
-### GitHub Actions
-
-```yaml
-- name: Run Ansible Deployment
-  uses: dawidd6/action-ansible-playbook@v2
-  with:
-    playbook: ansible/playbooks/deploy.yml
-    directory: ./
-    key: ${{ secrets.SSH_PRIVATE_KEY }}
-    inventory: |
-      [webservers]
-      production ansible_host=${{ secrets.SERVER_IP }} ansible_user=ubuntu
-    options: |
-      --extra-vars "git_branch=${{ github.ref_name }}"
-```
-
-### Jenkins Pipeline
-
-```groovy
-stage('Deploy with Ansible') {
-    steps {
-        sh '''
-            cd ansible
-            ansible-playbook playbooks/deploy.yml \
-                -e "git_branch=${BRANCH_NAME}"
-        '''
-    }
-}
+┌─────────────────────────────────────────────┐
+│        Ansible Control Node (your machine)  │
+│   ansible-playbook playbooks/site.yml       │
+└──────────────────┬──────────────────────────┘
+                   │ SSH (key: ~/.ssh/id_ed25519)
+                   ▼
+┌─────────────────────────────────────────────┐
+│   AWS EC2 ubuntu@3.140.157.247              │
+│                                             │
+│  Roles run in order:                        │
+│  1. common    — packages, swap, UFW,        │
+│                 fail2ban, sysctl, user      │
+│  2. docker    — Docker Engine + Compose,    │
+│                 daemon config, prune cron   │
+│  3. app       — clone repo, .env,           │
+│                 docker compose up, backups  │
+│  4. ssl       — certbot + renewal hooks     │
+│  5. monitoring— Prometheus/Grafana config   │
+└─────────────────────────────────────────────┘
 ```
 
 ---
 
-**Last Updated**: June 2026
-**Maintained by**: DevOps Academy Team
+## Directory Structure — what every file does
+
+```
+ansible/
+├── ansible.cfg                     # Ansible behavior: inventory path, SSH user (ubuntu),
+│                                   #   sudo escalation, pipelining, logging
+├── requirements.yml                # Galaxy collections needed (community.docker, etc.)
+│
+├── inventory/
+│   ├── hosts.yml                   # Target servers: production = AWS EC2 3.140.157.247
+│   └── group_vars/
+│       └── all.yml                 # ALL variables: app name/paths, domain, Docker,
+│                                   #   SSL, monitoring, firewall ports, timezone,
+│                                   #   swap size, system packages
+│
+├── playbooks/
+│   ├── site.yml                    # FULL setup: runs all 5 roles in order (first time)
+│   ├── setup.yml                   # Server prep only: common + docker (no app)
+│   ├── deploy.yml                  # App only: git pull + compose build/up + health check
+│   └── rollback.yml                # Revert to a specific git commit
+│
+└── roles/
+    ├── common/                     # System preparation & hardening
+    │   ├── tasks/main.yml          #   timezone, apt update/upgrade, packages, swap file,
+    │   │                           #   UFW firewall, fail2ban, sysctl tuning, limits,
+    │   │                           #   app user
+    │   └── handlers/main.yml       #   restart fail2ban (only when its config changes)
+    │
+    ├── docker/                     # Docker Engine installation
+    │   ├── tasks/main.yml          #   remove old docker, add official repo, install
+    │   │                           #   docker-ce + compose plugin, daemon.json (log
+    │   │                           #   rotation, overlay2, live-restore), prune cron
+    │   └── handlers/main.yml       #   restart docker (only when daemon.json changes)
+    │
+    ├── app/                        # Application deployment
+    │   ├── tasks/main.yml          #   app dir, git clone, .env generation, data dirs,
+    │   │                           #   docker compose build+up, health check,
+    │   │                           #   MongoDB backup script + daily cron
+    │   └── templates/env.j2        #   .env template (JWT_SECRET, SMTP, Grafana creds)
+    │
+    ├── ssl/                        # Let's Encrypt certificates
+    │   └── tasks/main.yml          #   install certbot, issue cert (standalone), renewal
+    │                               #   hook + cron, copy certs, restart web container
+    │
+    └── monitoring/                 # Prometheus + Grafana configuration
+        ├── tasks/main.yml          #   monitoring dirs, prometheus.yml + alerts.yml,
+        │                           #   Grafana datasource + dashboard provisioning
+        ├── handlers/main.yml       #   restart prometheus container on config change
+        └── templates/
+            ├── prometheus.yml.j2   #   scrape targets (backend, exporters)
+            └── alerts.yml.j2       #   alert rules
+```
+
+---
+
+## Quick Start
+
+```bash
+# 1. Install Ansible + required collections
+pip install ansible
+cd ansible
+ansible-galaxy install -r requirements.yml
+
+# 2. Point at the AWS server (already the default in inventory/hosts.yml)
+#    production → ubuntu@3.140.157.247 with ~/.ssh/id_ed25519
+
+# 3. Test connectivity
+ansible all -m ping
+
+# 4. Run
+ansible-playbook playbooks/site.yml        # full setup (first time)
+ansible-playbook playbooks/deploy.yml      # app update only
+ansible-playbook playbooks/rollback.yml -e "commit=abc1234"
+```
+
+---
+
+## Playbooks
+
+| Playbook | What it does | When to use |
+|----------|--------------|-------------|
+| `site.yml` | Runs **all 5 roles**: common → docker → app → ssl → monitoring. Prints target info before and a deployment summary after. | First-time server provisioning |
+| `setup.yml` | Runs **common + docker only**, then verifies Docker/Compose/UFW. | Prepare a fresh server without deploying the app |
+| `deploy.yml` | App only: `git pull` the latest `main`, `docker compose build + up` (recreate all), waits for HTTP health on port 80, shows container status. | Regular code deployments |
+| `rollback.yml` | Stops containers, checks out a specific commit (prompted or `-e "commit=..."`), rebuilds, verifies health. | Bad release — revert fast |
+
+Tags available per role: `common`, `docker`, `app`, `ssl`, `monitoring` — e.g.:
+
+```bash
+ansible-playbook playbooks/site.yml --tags "docker,app"   # only those roles
+ansible-playbook playbooks/site.yml --skip-tags "monitoring"
+```
+
+---
+
+## Roles in detail
+
+### `common` — system preparation & hardening
+- Sets the timezone (`Africa/Cairo`), updates/upgrades apt packages, installs system tools
+- Creates a **2 GB swap file** (only if missing) and persists it in `/etc/fstab`
+- Configures **UFW**: deny incoming / allow outgoing, opens ports 22, 80, 443 (+ 8080, 9090, 3001 for Jenkins/monitoring), enables the firewall
+- Configures **fail2ban** (SSH jail: 3 retries → 2h ban) with a restart handler
+- **Sysctl tuning**: `vm.swappiness=10`, `somaxconn`, `tcp_max_syn_backlog`, `fs.file-max`
+- Raises **file/process limits** in `/etc/security/limits.d/99-custom.conf`
+- Ensures the `ubuntu` app user exists
+
+### `docker` — Docker Engine
+- Removes distro Docker packages, installs Docker's official apt repo
+- Installs `docker-ce`, CLI, buildx, and the **compose plugin** (so `docker compose` works)
+- Adds the app user to the `docker` group (no sudo needed for docker)
+- Writes `/etc/docker/daemon.json`: log rotation (10 MB × 3), `overlay2`, `live-restore` — triggers a docker restart via handler when changed
+- Creates a **daily prune cron** (03:00) removing unused images/containers older than 7 days
+
+### `app` — application deployment
+- Creates `/home/ubuntu/devopsacademy` and clones the GitHub repo (`main`)
+- Generates `.env` from `templates/env.j2` (Mongo URI, JWT secret, SMTP, Grafana creds) with mode `0600`
+- Creates data dirs (`data/mongo`, `data/prometheus`, `data/grafana`, `backups`)
+- Builds images and starts the compose stack via `community.docker.docker_compose_v2`
+- Waits for HTTP health on port 80 (10 retries × 5s)
+- Installs a **MongoDB backup script** + daily cron (02:00) keeping 7 days of backups
+
+### `ssl` — Let's Encrypt
+- Installs certbot, checks if a cert exists
+- If missing: stops the web container (frees port 80), issues the cert standalone, restarts the container
+- Copies cert + key into `{{ ssl_dir }}` and creates a renewal post-hook that re-copies and restarts nginx
+- Sets a renewal cron (1st & 15th, 04:00)
+
+### `monitoring` — Prometheus + Grafana config
+- Creates the monitoring directory tree
+- Renders `prometheus.yml` (scrape targets: backend, node/nginx/mongodb exporters) and `alerts.yml`
+- Provisions Grafana's Prometheus datasource and dashboard provider automatically
+
+---
+
+## Key variables (`inventory/group_vars/all.yml`)
+
+| Variable | Default | Purpose |
+|----------|---------|---------|
+| `app_dir` | `/home/ubuntu/devopsacademy` | Where the app lives |
+| `domain_name` | `devopsacademy.cloud-stacks.com` | TLS + URLs |
+| `git_repo` / `git_branch` | GitHub repo / `main` | What gets cloned |
+| `ssl_enabled` | `true` | Run the ssl role |
+| `ssl_email` | `admin@devopsacademy...` | Let's Encrypt account email |
+| `grafana_admin_password` | `devops2026` (or vault) | Grafana login |
+| `firewall_allowed_ports` | 22, 80, 443, 8080, 9090, 3001 | UFW rules |
+| `timezone` | `Africa/Cairo` | Server timezone |
+| `swap_size` | `2G` | Swap file size |
+
+Secrets (`jwt_secret`, `smtp_pass`, `vault_grafana_password`) can be provided via **Ansible Vault** or `--extra-vars`.
+
+---
+
+## ⚠️ Important notes before running against the live AWS server
+
+1. **SSL overlap** — the live server already has certbot installed with renewal hooks (`pre_hook`/`post_hook` in the renewal conf + a deploy hook that reloads nginx). The `ssl` role would add a second renewal mechanism (cron + its own hook). If you adopt Ansible fully, remove one of the two.
+2. **Cert path** — the `ssl` role copies certs to `{{ ssl_dir }}` (`~/devopsacademy/ssl/`) but the live docker-compose mounts `/etc/letsencrypt` directly. Align one or the other.
+3. **UFW vs security group** — the AWS security group already blocks everything except 22/80/443. Enabling UFW is defense-in-depth, but keep port 22 allowed *before* enabling it or you can lock yourself out.
+4. **Prune cron** — `docker system prune -af --volumes` only removes resources unused for 7+ days; named volumes in use (mongo_data, prometheus_data) are safe, but be aware `--volumes` is included.
+5. **Idempotency** — all roles are idempotent; re-running any playbook is safe.
+6. **WSL / world-writable directory** — if you run from a WSL-mounted path and Ansible warns *"world writable directory … ignoring it as an ansible.cfg source"*, it silently ignores `ansible.cfg` (and then can't find `roles/`). Run with an explicit config: `ANSIBLE_CONFIG=$PWD/ansible.cfg ansible-playbook playbooks/site.yml`, or `chmod 755` the directory.

@@ -1,11 +1,30 @@
+# ============================================================================
+# Site Playbook — FULL infrastructure configuration
+#
+# WHAT IT DOES:
+#   Runs ALL five roles in order against the target server(s):
+#     1. common     → system prep: packages, swap, UFW, fail2ban, sysctl
+#     2. docker     → Docker Engine + Compose + daemon config + prune cron
+#     3. app        → clone repo, .env, docker compose up, health check, backups
+#     4. ssl        → Let's Encrypt cert + renewal (skipped if ssl_enabled=false)
+#     5. monitoring → Prometheus + Grafana config (skipped if monitoring_enabled=false)
+#
+# WHEN TO USE:
+#   First-time server provisioning, or re-aligning a drifted server.
+#   Idempotent — safe to re-run.
+#
+# USAGE:
+#   ansible-playbook playbooks/site.yml
+#   ansible-playbook playbooks/site.yml --tags "docker,app"     # subset
+#   ansible-playbook playbooks/site.yml --skip-tags "monitoring"
+# ============================================================================
+
 ---
-# Site Playbook - Full infrastructure configuration
-# Usage: ansible-playbook playbooks/site.yml
-
 - name: Configure DevOps Academy Infrastructure
-  hosts: webservers
-  become: yes
+  hosts: webservers          # target group from inventory/hosts.yml (AWS EC2)
+  become: yes                # run everything with sudo (set in ansible.cfg too)
 
+  # ---------- PRE-TASKS: gather facts and show what we're touching ----------
   pre_tasks:
     - name: Gather facts
       setup:
@@ -20,24 +39,26 @@
           IP: {{ ansible_host }}
           OS: {{ ansible_distribution }} {{ ansible_distribution_version }}
 
+  # ---------- ROLES: the real work, each tagged for selective runs ----------
   roles:
-    - role: common
+    - role: common           # system prep & hardening
       tags: [common, base]
 
-    - role: docker
+    - role: docker           # Docker Engine + Compose
       tags: [docker]
 
-    - role: app
+    - role: app              # clone repo + deploy the compose stack
       tags: [app, deploy]
 
-    - role: ssl
+    - role: ssl              # Let's Encrypt certificates
       tags: [ssl, certificates]
       when: ssl_enabled | bool
 
-    - role: monitoring
+    - role: monitoring       # Prometheus + Grafana config
       tags: [monitoring]
       when: monitoring_enabled | bool
 
+  # ---------- POST-TASKS: friendly summary ----------
   post_tasks:
     - name: Display deployment summary
       debug:

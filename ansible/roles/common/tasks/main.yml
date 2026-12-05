@@ -1,10 +1,27 @@
 ---
-# Common role - System preparation and hardening
+# ============================================================================
+# COMMON ROLE — System preparation & hardening
+#
+# WHAT IT DOES (in order):
+#   1. Sets the server timezone (Africa/Cairo)
+#   2. Updates apt cache + upgrades all packages
+#   3. Installs system utility packages (curl, git, htop, fail2ban, ufw, ...)
+#   4. Creates a 2GB swap file (only if missing) + persists it in /etc/fstab
+#   5. Configures the UFW firewall (deny incoming, allow 22/80/443/8080/9090/3001)
+#   6. Configures fail2ban (SSH brute-force protection)
+#   7. Tunes sysctl (swappiness, TCP backlog, file-max)
+#   8. Raises file/process limits
+#   9. Ensures the app user (ubuntu) exists
+#
+# All steps are idempotent — safe to re-run.
+# ============================================================================
 
+# 1. TIMEZONE — keeps server logs aligned with the team's local time
 - name: Set timezone
   timezone:
     name: "{{ timezone }}"
 
+# 2-3. SYSTEM PACKAGES — refresh apt metadata (valid for 1h) and upgrade
 - name: Update apt cache
   apt:
     update_cache: yes
@@ -20,6 +37,8 @@
     name: "{{ system_packages }}"
     state: present
 
+# 4. SWAP — extra virtual memory headroom for the Docker stack.
+#    Skipped entirely if /swapfile already exists (idempotent).
 - name: Configure swap file
   block:
     - name: Check if swap exists
@@ -51,6 +70,9 @@
         line: '/swapfile none swap sw 0 0'
         state: present
 
+# 5. UFW FIREWALL — host-level firewall (defense-in-depth on top of the
+#    AWS security group). Opens the ports from firewall_allowed_ports.
+#    NOTE: keep port 22 allowed BEFORE enabling UFW or you lock yourself out.
 - name: Configure UFW firewall
   block:
     - name: Set UFW default deny incoming
@@ -74,6 +96,10 @@
       ufw:
         state: enabled
 
+# 6. FAIL2BAN — bans IPs that brute-force SSH:
+#    3 failed attempts within 10 minutes → 2h ban for sshd.
+#    Writing the config notifies the "Restart fail2ban" handler, which only
+#    runs at the END of the play and only if the file actually changed.
 - name: Configure fail2ban
   block:
     - name: Copy fail2ban jail config
@@ -100,6 +126,8 @@
         state: started
         enabled: yes
 
+# 7. SYSCTL TUNING — kernel performance for a container host:
+#    low swap tendency, large TCP accept queues, high file-handle limit
 - name: Configure sysctl for performance
   sysctl:
     name: "{{ item.key }}"
@@ -112,6 +140,7 @@
     - { key: 'net.ipv4.tcp_max_syn_backlog', value: '65535' }
     - { key: 'fs.file-max', value: '2097152' }
 
+# 8. FILE LIMITS — allow 65k open files/processes per user (nginx, node need this)
 - name: Set system limits
   copy:
     dest: /etc/security/limits.d/99-custom.conf
@@ -121,6 +150,7 @@
       * soft nproc 65535
       * hard nproc 65535
 
+# 9. APP USER — ensure the ubuntu user and its group exist
 - name: Create app user group
   group:
     name: "{{ app_user }}"
