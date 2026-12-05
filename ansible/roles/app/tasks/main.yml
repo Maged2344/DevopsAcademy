@@ -9,6 +9,9 @@
 #      Grafana creds) with 0600 permissions
 #   4. Creates the SSL dir (0700) and data dirs (mongo, prometheus, grafana,
 #      backups)
+#   4b. If no TLS certificate exists yet, generates a temporary SELF-SIGNED
+#       bootstrap cert — nginx exits without one, and the ssl role (which
+#       issues the real Let's Encrypt cert) only runs AFTER this role
 #   5. Builds Docker images + starts the compose stack
 #      (community.docker.docker_compose_v2)
 #   6. Shows running containers + waits for HTTP health on port 80
@@ -67,6 +70,40 @@
     - "{{ app_dir }}/data/prometheus"
     - "{{ app_dir }}/data/grafana"
     - "{{ app_dir }}/backups"
+
+# 4b. BOOTSTRAP CERT — nginx.conf references the TLS certificate and nginx
+#     EXITS without it ("cannot load certificate"), but the ssl role — which
+#     issues the real Let's Encrypt cert — runs AFTER this role. On a fresh
+#     server, generate a temporary self-signed cert so the stack can come up.
+#     A marker file tells the ssl role this cert must be replaced (otherwise
+#     it would see "a cert exists" and skip issuance entirely).
+- name: Check if a certificate exists for the domain
+  stat:
+    path: "/etc/letsencrypt/live/{{ domain_name }}/fullchain.pem"
+  register: live_cert
+
+- name: Create Let's Encrypt live directory
+  file:
+    path: "/etc/letsencrypt/live/{{ domain_name }}"
+    state: directory
+    mode: '0755'
+  when: not live_cert.stat.exists
+
+- name: Generate temporary self-signed bootstrap certificate
+  command: >
+    openssl req -x509 -newkey rsa:2048 -sha256 -nodes -days 30
+    -keyout "/etc/letsencrypt/live/{{ domain_name }}/privkey.pem"
+    -out "/etc/letsencrypt/live/{{ domain_name }}/fullchain.pem"
+    -subj "/CN={{ domain_name }}"
+    -addext "subjectAltName=DNS:{{ domain_name }}"
+  when: not live_cert.stat.exists
+
+- name: Mark the certificate as a self-signed bootstrap
+  file:
+    path: /etc/letsencrypt/.bootstrap-selfsigned
+    state: touch
+    mode: '0644'
+  when: not live_cert.stat.exists
 
 # 5. DEPLOY — build images then bring the whole stack up
 - name: Build Docker images

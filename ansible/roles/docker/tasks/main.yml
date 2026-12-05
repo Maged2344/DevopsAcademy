@@ -4,7 +4,9 @@
 #
 # WHAT IT DOES (in order):
 #   1. Removes old/distro Docker packages (docker.io, docker-engine, ...)
-#   2. Adds Docker's official apt repository (GPG key + repo entry)
+#   2. Adds Docker's official apt repository (GPG key + repo entry) — first
+#      removing conflicting legacy entries (without signed-by) that make apt
+#      refuse to parse sources.list.d ("Conflicting values for Signed-By")
 #   3. Installs docker-ce, CLI, buildx, and the compose plugin
 #      (this is what makes `docker compose` available)
 #   4. Starts/enables the Docker service
@@ -38,14 +40,32 @@
       - lsb-release
     state: present
 
+# CONFLICT GUARD — Terraform's user_data (get.docker.com) writes a Docker repo
+# entry WITH signed-by; an Ansible entry without it makes apt abort with
+# "Conflicting values set for option Signed-By" and breaks apt entirely.
+# Remove any legacy/no-signed-by Docker lines first (no-op when the file or
+# the line doesn't exist — get.docker.com's signed-by line never matches).
+- name: Remove conflicting Docker repo entries (lines without signed-by)
+  lineinfile:
+    path: /etc/apt/sources.list.d/docker.list
+    regexp: '^deb \[arch=amd64\] https://download\.docker\.com'
+    state: absent
+
+- name: Create apt keyrings directory
+  file:
+    path: /etc/apt/keyrings
+    state: directory
+    mode: '0755'
+
 - name: Add Docker GPG key
-  apt_key:
+  get_url:
     url: https://download.docker.com/linux/ubuntu/gpg
-    state: present
+    dest: /etc/apt/keyrings/docker.asc
+    mode: '0644'
 
 - name: Add Docker repository
   apt_repository:
-    repo: "deb [arch=amd64] https://download.docker.com/linux/ubuntu {{ ansible_distribution_release }} stable"
+    repo: "deb [arch=amd64 signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu {{ ansible_distribution_release }} stable"
     state: present
     filename: docker
 
