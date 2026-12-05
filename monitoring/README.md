@@ -1,5 +1,9 @@
 # Monitoring Stack — DevOps Academy
 
+> 📖 **Deep dive:** every configuration file explained line by line, the
+> exporters, the alerting pipeline and how the dashboards were made — see
+> **[MONITORING.md](../MONITORING.md)**. This README is the quick reference.
+
 Complete observability for the app and its host: **metrics collection (Prometheus) → alert evaluation & routing (Alertmanager) → visualization (Grafana)** — all running as containers managed by `docker-compose.yml`, with every config file in this folder.
 
 ---

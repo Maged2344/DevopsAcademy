@@ -70,6 +70,7 @@ Complete documentation for all aspects of the DevOps Academy platform:
 | **[ansible/README.md](./ansible/README.md)** | Ansible configuration management — server setup, Docker, app deployment, SSL, monitoring, backups | DevOps Engineers, System Administrators |
 | **[DEPLOYMENT.md](./DEPLOYMENT.md)** | Step-by-step deployment guide, AWS EC2 setup, Docker configuration, SSL/TLS, monitoring, CI/CD, troubleshooting | DevOps Engineers, System Administrators |
 | **[deployment-local.md](./deployment-local.md)** | Run the full stack locally on your PC — every command (cert, override, start, verify, troubleshoot) | Local development |
+| **[MONITORING.md](./MONITORING.md)** | How monitoring works end-to-end — every config file, exporter, alert rule and dashboard, step by step | DevOps Engineers |
 | **[API.md](./API.md)** | Complete REST API reference with authentication, all endpoints, request/response examples, error handling, rate limiting | Backend Developers, Integrators |
 | **[CONTRIBUTING.md](./CONTRIBUTING.md)** | Development guidelines, git workflow, code standards, testing requirements, commit conventions, security practices | Contributors, Frontend/Backend Developers |
 | **[ARCHITECTURE.md](./ARCHITECTURE.md)** | Technical design documentation, system architecture, data models, API flows, database schema, monitoring setup, scalability | Architects, Senior Developers |
